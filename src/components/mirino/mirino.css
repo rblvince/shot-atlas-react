@@ -39,6 +39,11 @@
 }
 .mirino-photo.is-racking { opacity: 0; filter: blur(16px); transform: scale(1.04); }
 .mirino-photo.is-racking.is-sharp { animation: mirino-rack 900ms var(--ease) forwards; }
+/* The outgoing still drifts out of focus while the new one racks in over it */
+.mirino-photo.is-leaving { animation: mirino-unrack 900ms var(--ease) forwards; }
+@keyframes mirino-unrack {
+  to { filter: blur(10px) brightness(0.7); transform: scale(0.985); }
+}
 @keyframes mirino-rack {
   0% { opacity: 0; filter: blur(16px); transform: scale(1.04); }
   45% { opacity: 1; filter: blur(6px); }
@@ -99,7 +104,16 @@
   pointer-events: none;
   transform: translate(calc(var(--af-x) - 50%), calc(var(--af-y) - 50%));
   transition: transform 260ms var(--ease);
-  animation: mirino-af-lock 2.4s ease-in-out infinite;
+  animation:
+    mirino-af-acquire 650ms var(--ease) both,
+    mirino-af-lock 2.4s ease-in-out 650ms infinite;
+}
+/* Each new still: the square hunts (wide, dim), then snaps onto the subject */
+@keyframes mirino-af-acquire {
+  0% { opacity: 0.4; scale: 1.45; }
+  55% { opacity: 1; scale: 0.92; }
+  75% { scale: 1.04; }
+  100% { opacity: 1; scale: 1; }
 }
 .mirino-af::before {
   content: 'AF';
@@ -340,6 +354,263 @@
 .mirino :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
 /* ---- Phones: vertical viewfinder, everything stacked above the ring ---- */
+/* The viewfinder under a panel: a wrapper for `inert`, invisible to the layout */
+.mirino-layer { display: contents; }
+.osd-menu { display: inline-flex; gap: 8px; align-items: center; color: var(--focus); }
+
+/* ---- MENU: the owner's camera settings page ---- */
+.mirino-menu { position: absolute; z-index: 10; inset: 0; }
+.mirino-menu-backdrop {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to left, rgb(5 5 4 / 0.8), rgb(5 5 4 / 0.35));
+  animation: mirino-fade 220ms linear both;
+}
+.mirino-menu-panel {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  width: min(420px, 100%);
+  padding: calc(var(--edge) + 40px) 28px var(--edge);
+  border-left: 1px solid rgb(244 241 234 / 0.1);
+  background: #0e0e0c;
+  counter-reset: menu-item;
+  animation: mirino-menu-in 420ms var(--ease) both;
+}
+@keyframes mirino-menu-in { from { transform: translateX(40px); opacity: 0; } }
+.mirino-menu-head { padding-bottom: 16px; border-bottom: 1px solid var(--focus); }
+.mirino-menu-head h2 {
+  margin: 0;
+  font-family: var(--display);
+  font-size: 46px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--focus);
+}
+.mirino-menu-target { margin: 6px 0 0; color: var(--osd-dim); font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; }
+.mirino-menu-list { margin: 18px 0 0; padding: 0; list-style: none; }
+.mirino-menu-list li { counter-increment: menu-item; border-bottom: 1px solid rgb(244 241 234 / 0.07); }
+/* Every row the same: the number, the label, a hint on the right. Bootstrap's button too. */
+.mirino-menu-item,
+.mirino-menu-danger .btn {
+  display: flex;
+  width: 100%;
+  gap: 16px;
+  align-items: baseline;
+  padding: 15px 12px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--osd);
+  font-family: var(--mono);
+  font-size: 14px;
+  letter-spacing: 0.14em;
+  text-align: left;
+  text-decoration: none;
+  text-transform: uppercase;
+  transition: background-color var(--fast), color var(--fast);
+}
+.mirino-menu-item::before,
+.mirino-menu-danger .btn::before {
+  content: counter(menu-item, decimal-leading-zero);
+  color: var(--osd-dim);
+  font-size: 11px;
+}
+.mirino-menu-hint { margin-left: auto; color: var(--osd-dim); font-size: 11px; }
+/* The selected row, as on a camera: a yellow bar with dark text */
+.mirino-menu-item:hover,
+.mirino-menu-item:focus-visible,
+.mirino-menu-danger .btn:hover,
+.mirino-menu-danger .btn:focus-visible {
+  outline: none;
+  background: var(--focus);
+  color: var(--black);
+  box-shadow: none;
+}
+.mirino-menu-item:hover::before,
+.mirino-menu-item:focus-visible::before,
+.mirino-menu-item:hover .mirino-menu-hint,
+.mirino-menu-item:focus-visible .mirino-menu-hint,
+.mirino-menu-danger .btn:hover::before,
+.mirino-menu-danger .btn:focus-visible::before { color: var(--black); }
+.mirino-menu-danger .btn { color: #ff6b6b; }
+.mirino-menu-danger .btn:hover,
+.mirino-menu-danger .btn:focus-visible { background: var(--rec); color: var(--osd); }
+.mirino-menu-danger .btn:hover::before,
+.mirino-menu-danger .btn:focus-visible::before { color: var(--osd); }
+.mirino-menu-foot { margin: auto 0 0; padding-top: 20px; color: var(--osd-dim); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; }
+
+/* ---- Provini: the contact sheet of the family ---- */
+.mirino-sheet-toggle {
+  position: absolute;
+  z-index: 4;
+  right: var(--edge);
+  bottom: 212px;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 6px 10px;
+  border: 1px solid rgb(244 241 234 / 0.28);
+  background: rgb(11 11 10 / 0.55);
+  color: var(--osd);
+  font-size: 12px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  transition: border-color var(--fast), color var(--fast);
+}
+.mirino-sheet-toggle:hover { border-color: var(--focus); color: var(--focus); }
+.mirino kbd {
+  padding: 1px 5px;
+  border: 1px solid currentColor;
+  border-radius: 2px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 10px;
+  opacity: 0.7;
+}
+
+.mirino-provini { position: absolute; z-index: 10; inset: 0; display: grid; place-items: center; }
+.mirino-provini-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgb(5 5 4 / 0.72);
+  backdrop-filter: blur(6px) saturate(0.6);
+  animation: mirino-fade 260ms linear both;
+}
+.mirino-provini-sheet {
+  --sprocket: rgb(244 241 234 / 0.09);
+  position: relative;
+  width: min(1120px, calc(100% - 2 * var(--edge)));
+  max-height: calc(100% - 2 * var(--edge) - 40px);
+  overflow-y: auto;
+  padding: 26px 30px 34px;
+  /* film base: warm near-black, the light box glowing faintly through it */
+  background:
+    radial-gradient(ellipse at 50% 0%, rgb(255 216 74 / 0.06), transparent 60%),
+    #15130f;
+  box-shadow: 0 30px 80px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(244 241 234 / 0.06);
+  animation: mirino-sheet-in 520ms var(--ease) both;
+  scrollbar-width: thin;
+}
+@keyframes mirino-sheet-in {
+  from { opacity: 0; transform: translateY(28px) rotate(-0.6deg); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes mirino-fade { from { opacity: 0; } }
+.mirino-provini-head {
+  display: flex;
+  gap: 18px;
+  align-items: baseline;
+  margin-bottom: 22px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid rgb(244 241 234 / 0.1);
+}
+.mirino-provini-head h2 {
+  margin: 0;
+  font-family: var(--display);
+  font-size: clamp(28px, 3.4vw, 44px);
+  font-weight: 800;
+  line-height: 1;
+  text-transform: uppercase;
+  color: var(--osd);
+}
+.mirino-provini-count { color: var(--osd-dim); font-size: 11px; letter-spacing: 0.18em; text-transform: uppercase; }
+.mirino-provini-close {
+  margin-left: auto;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  border: 0;
+  background: none;
+  color: var(--osd-dim);
+  font-size: 12px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+.mirino-provini-close:hover { color: var(--osd); }
+
+/* Strips of the roll: sprocket holes run along the top and bottom of every row */
+.mirino-provini-roll {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mirino-provini-roll li {
+  padding: 16px 8px 14px;
+  background:
+    repeating-linear-gradient(90deg, var(--sprocket) 0 8px, transparent 8px 18px) top 4px left 0 / 100% 6px no-repeat,
+    repeating-linear-gradient(90deg, var(--sprocket) 0 8px, transparent 8px 18px) bottom 4px left 0 / 100% 6px no-repeat;
+  animation: mirino-provino-in 420ms var(--ease) both;
+  animation-delay: calc(var(--i) * 35ms + 120ms);
+}
+@keyframes mirino-provino-in { from { opacity: 0; transform: translateY(8px); } }
+.mirino-provino {
+  position: relative;
+  display: grid;
+  width: 100%;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--osd);
+  text-align: left;
+}
+.mirino-provino-frame {
+  position: relative;
+  display: block;
+  aspect-ratio: 3 / 2;
+  overflow: hidden;
+  background: var(--raised);
+}
+.mirino-provino-frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: saturate(0.85) contrast(1.05);
+  transition: transform 500ms var(--ease), filter var(--normal);
+}
+.mirino-provino-blank { position: absolute; inset: 0; background: repeating-linear-gradient(135deg, var(--body) 0 10px, var(--raised) 10px 20px); }
+.mirino-provino:hover .mirino-provino-frame img,
+.mirino-provino:focus-visible .mirino-provino-frame img { transform: scale(1.06); filter: none; }
+.mirino-provino:focus-visible { outline: none; }
+.mirino-provino:focus-visible .mirino-provino-frame { outline: 2px solid var(--focus); outline-offset: 3px; }
+/* edge print: the frame number, burnt in orange like on a real roll */
+.mirino-provino-number { color: #ff8a3d; font-size: 10px; letter-spacing: 0.2em; }
+.mirino-provino-name {
+  font-family: var(--display);
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1;
+  text-transform: uppercase;
+}
+.mirino-provino-emotion { color: var(--osd-dim); font-size: 11px; }
+/* the chosen frame, circled in grease pencil on the sheet */
+.mirino-provino[aria-current='true'] .mirino-provino-frame { overflow: visible; }
+.mirino-provino[aria-current='true'] .mirino-provino-frame::after {
+  content: '';
+  position: absolute;
+  inset: -9px -11px;
+  border: 3px solid var(--focus);
+  border-radius: 48% 52% 46% 54% / 55% 45% 55% 45%;
+  transform: rotate(-2.5deg);
+  opacity: 0.9;
+  pointer-events: none;
+}
+.mirino-provino[aria-current='true'] .mirino-provino-name { color: var(--focus); }
+
+@media (max-width: 1100px) {
+  .osd-wide { display: none; }
+}
+
 @media (max-width: 760px) {
   .mirino { --af-y: 30vh; }
   .mirino-corners { inset: calc(var(--mask-top) + 14px) calc(var(--mask-side) + 14px); }
@@ -348,17 +619,65 @@
   .osd-wide, .osd-brand { display: none; }
   .osd-tr { gap: 0; }
   .osd-link { padding: 4px 6px; }
-  .osd-tr li:nth-child(n + 3) .osd-link { display: none; }
+  /* the viewfinder is where you are: Catalogo and the owner's Menu keep their place */
+  .osd-home { display: none; }
   .mirino-info { bottom: 196px; width: calc(100% - 2 * var(--edge)); }
   .mirino-title { font-size: clamp(42px, 13vw, 64px); }
   .is-intro .mirino-title { font-size: clamp(36px, 11vw, 54px); }
   .mirino-desc { display: none; }
   .mirino-aspect { top: 52px; bottom: auto; }
+  .mirino-sheet-toggle { top: 52px; bottom: auto; right: auto; left: var(--edge); }
+  .mirino-provini-sheet { padding: 18px 14px 24px; }
+  .mirino-provini-roll { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mirino-provino-name { font-size: 16px; }
+  /* no keyboard to speak of: the shortcuts and the count give way to the title */
+  .mirino kbd, .mirino-provini-count { display: none; }
+  .mirino-provini-head { gap: 12px; }
   .mirino-aspect-label { display: none; }
   .mirino-dial ol { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; scrollbar-width: none; }
   .mirino-stop { flex-basis: 112px; }
   .mirino-af { width: 64px; height: 64px; }
 }
+
+@media (max-width: 400px) {
+  .osd-mid { display: none; }
+}
+
+/* ---- Power on: self-checks, then the shutter blades part ---- */
+.mirino-boot { position: absolute; z-index: 20; inset: 0; cursor: pointer; }
+.mirino-boot-blade {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 50.5%;
+  background: var(--black);
+  animation: mirino-blade 650ms cubic-bezier(0.7, 0, 0.2, 1) 1200ms forwards;
+}
+.mirino-boot-blade.is-top { top: 0; --blade: -100%; }
+.mirino-boot-blade.is-bottom { bottom: 0; --blade: 100%; }
+@keyframes mirino-blade { to { transform: translateY(var(--blade)); } }
+.mirino-boot-checks {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  transform: translate(-50%, -50%);
+  font-size: 12px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--osd);
+  animation: mirino-checks-out 200ms linear 1050ms forwards;
+}
+.mirino-boot-checks li {
+  margin: 10px 0;
+  opacity: 0;
+  animation: mirino-check 240ms steps(3) calc(var(--i) * 260ms + 150ms) forwards;
+}
+.mirino-boot-checks b { margin-left: 12px; color: var(--focus); font-weight: 400; }
+@keyframes mirino-check { to { opacity: 1; } }
+@keyframes mirino-checks-out { to { opacity: 0; } }
 
 @media (prefers-reduced-motion: reduce) {
   .mirino *, .mirino *::before, .mirino *::after { animation: none !important; transition: none !important; }

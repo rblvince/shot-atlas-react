@@ -6,12 +6,15 @@ import useFamilyShots from '../hooks/useFamilyShots.js';
 import useDocumentTitle from '../hooks/useDocumentTitle.js';
 import { API_URL } from '../lib/api.js';
 import { frameUrl, serverErrorMessage } from '../lib/shots.js';
-import { aspectRatio, defaultAspect, ringStep, shotNumber } from '../lib/mirino.js';
+import { ASPECTS, aspectRatio, defaultAspect, ringStep, shotNumber } from '../lib/mirino.js';
 import Stage from '../components/mirino/Stage.jsx';
 import Osd from '../components/mirino/Osd.jsx';
 import Ring from '../components/mirino/Ring.jsx';
 import FamilyDial from '../components/mirino/FamilyDial.jsx';
 import AspectSwitch from '../components/mirino/AspectSwitch.jsx';
+import PowerOn from '../components/mirino/PowerOn.jsx';
+import Provini from '../components/mirino/Provini.jsx';
+import OwnerMenu from '../components/mirino/OwnerMenu.jsx';
 import ShotInfo, { Intro } from '../components/mirino/ShotInfo.jsx';
 import RetryAlert from '../components/ui/RetryAlert.jsx';
 import LoadingStatus from '../components/ui/LoadingStatus.jsx';
@@ -36,6 +39,10 @@ export default function MirinoPage() {
   const [aspect, setAspect] = useState(() => defaultAspect(isPortraitScreen()));
   const [chosenFamily, setChosenFamily] = useState(null);
   const [shotFamily, setShotFamily] = useState(null);
+  // One panel at a time over the viewfinder: the contact sheet ('provini') or the owner's 'menu'.
+  const [panel, setPanel] = useState(null);
+  const sheetToggleRef = useRef(null);
+  const menuToggleRef = useRef(null);
   // A family chosen on the dial while a shot is in focus: its first shot, once its stops arrive.
   // A ref, not state: it only tells the effect below what to do when the ring has loaded.
   const jumpRef = useRef(null);
@@ -82,17 +89,52 @@ export default function MirinoPage() {
     setChosenFamily(nextId);
     jumpRef.current = id ? nextId : null;
   }
+  function pickFromSheet(target) {
+    setPanel(null);
+    focusShot(target);
+  }
+  const togglePanel = (name) => setPanel((current) => (current === name ? null : name));
+  const closePanel = () => setPanel(null);
   function turnDial(step) {
     const at = familyList.findIndex((family) => family.id === familyId);
     const next = familyList[ringStep(at, step, familyList.length)];
     if (next) chooseFamily(next.id);
   }
 
+  // 1–5 turn the dial straight to a family, F turns the format: true when the key was one of them.
+  function handleShortcut(key) {
+    if (key === 'f') {
+      const at = ASPECTS.findIndex((item) => item.value === aspect);
+      setAspect(ASPECTS[(at + 1) % ASPECTS.length].value);
+      return true;
+    }
+    if (!/^[1-9]$/.test(key)) return false;
+    const family = familyList[Number(key) - 1];
+    if (family) chooseFamily(family.id);
+    return Boolean(family);
+  }
+
   // Re-subscribed on every render, so the handler always sees the current ring.
   useEffect(() => {
     function handleKey(e) {
       // A held key would replace the URL thirty times a second: one press, one stop.
-      if (isIgnoredKey(e) || isTyping(e.target) || !(e.key in KEYS)) return;
+      // The page owns the keyboard: G and M open and close their panel, Escape is the panel's.
+      if (isIgnoredKey(e) || isTyping(e.target)) return;
+      // Autofill and some IME events carry no key at all.
+      const key = typeof e.key === 'string' ? e.key.toLowerCase() : '';
+      if (!key) return;
+      if (key === 'g' || (key === 'm' && isAuthenticated)) {
+        e.preventDefault();
+        togglePanel(key === 'g' ? 'provini' : 'menu');
+        return;
+      }
+      // Behind an open panel the ring, the dial and the format stay still.
+      if (panel !== null) return;
+      if (handleShortcut(key)) {
+        e.preventDefault();
+        return;
+      }
+      if (!(e.key in KEYS)) return;
       e.preventDefault();
       const [control, step] = KEYS[e.key];
       if (control === 'ring') turn(step);
@@ -114,7 +156,9 @@ export default function MirinoPage() {
 
   return (
     <Stage src={frameUrl(shot?.frame, API_URL)} name={shot?.name ?? ''} ratio={aspectRatio(aspect)} onSwipe={turn}>
-      <Osd />
+      {/* Behind an open panel nothing can be reached, by Tab or by a screen reader. */}
+      <div className="mirino-layer" inert={panel !== null}>
+      <Osd menuRef={menuToggleRef} onMenu={() => togglePanel('menu')} />
       <LoadingStatus isLoading={detail.isLoading}>Caricamento dell’inquadratura…</LoadingStatus>
       <p className="visually-hidden" aria-live="polite">{announcement}</p>
       <div ref={regionRef} tabIndex={-1} className="mirino-region" aria-label="Inquadratura a fuoco">
@@ -125,7 +169,6 @@ export default function MirinoPage() {
             detail={loaded}
             familyName={familyName}
             number={number}
-            isOwner={isAuthenticated}
           />
         )}
       </div>
@@ -143,11 +186,37 @@ export default function MirinoPage() {
         </div>
       )}
 
+      <button
+        type="button"
+        ref={sheetToggleRef}
+        className="mirino-sheet-toggle"
+        aria-haspopup="dialog"
+        aria-keyshortcuts="G"
+        data-no-swipe
+        onClick={() => togglePanel('provini')}
+      >
+        Provini <kbd aria-hidden="true">G</kbd>
+      </button>
       <AspectSwitch value={aspect} onChange={setAspect} />
       <div className="mirino-controls" style={{ '--family': activeFamily?.color }}>
         <FamilyDial families={familyList} activeId={familyId} onSelect={chooseFamily} />
         <Ring shots={ring.shots} activeIndex={index} onSelect={(i) => focusShot(ring.shots[i])} onTurn={turn} />
       </div>
+      </div>
+      {panel === 'provini' && (
+        <Provini
+          familyName={activeFamily?.name ?? ''}
+          shots={ring.shots}
+          activeId={shot ? String(shot.id) : undefined}
+          onPick={pickFromSheet}
+          onClose={closePanel}
+          fallbackRef={sheetToggleRef}
+        />
+      )}
+      {panel === 'menu' && isAuthenticated && (
+        <OwnerMenu shot={loaded} onClose={closePanel} fallbackRef={menuToggleRef} />
+      )}
+      <PowerOn />
     </Stage>
   );
 }

@@ -6,8 +6,8 @@ export default function EditShotPage() {
   useDocumentTitle('Modifica');
   const { id } = useParams();
   return (
-    <section className="form-page">
-      <p className="slate-label">Modifica scheda</p>
+    <section className="form-page camera-menu">
+      <p className="slate-label form-crumb">Menu <span aria-hidden="true">▸</span> Scheda <span aria-hidden="true">▸</span> <b>Modifica</b></p>
       <h1>Modifica l’inquadratura</h1>
       <ShotForm updateId={id} />
     </section>

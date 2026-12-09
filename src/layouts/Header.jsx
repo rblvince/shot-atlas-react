@@ -19,7 +19,7 @@ export default function Header() {
           <span className="brand-mark" aria-hidden="true" /><span className="brand-rec" aria-hidden="true">REC</span>
           Atlante delle inquadrature
         </Link>
-        <ul className="d-flex align-items-center gap-4 list-unstyled m-0">
+        <ul className="site-nav d-flex flex-wrap align-items-center list-unstyled m-0">
           {visibleLinks.map((item) => (
             <li key={item.path}>
               {/* `end`: "Catalogo" is not active on /shots/new or /shots/:id */}

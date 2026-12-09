@@ -1,11 +1,10 @@
-import { Link } from 'react-router-dom';
 import { equipmentLabel } from '../../lib/shots.js';
-import DeleteShot from '../features/DeleteShot.jsx';
 
 // What the viewfinder says about the shot in focus. `shot` may be the short entry of the ring
 // (name, emotion, equipment): the description and the phone tip arrive with `detail`.
 // The content is keyed, so each shot slides in; the page announces it from its own live region.
-export default function ShotInfo({ shot, detail, familyName, number, isOwner }) {
+// The owner's actions on it are in the camera MENU (OwnerMenu), not here.
+export default function ShotInfo({ shot, detail, familyName, number }) {
   return (
     <section className="mirino-info">
       <div key={shot.id} className="mirino-info-take">
@@ -20,13 +19,6 @@ export default function ShotInfo({ shot, detail, familyName, number, isOwner }) 
               {detail.phoneTip}
             </p>
             {detail.frameCredit && <p className="mirino-credit">Foto: {detail.frameCredit}</p>}
-            {/* Only the owner sees the write buttons; the API refuses the others anyway. */}
-            {isOwner && (
-              <div className="mirino-actions" data-no-swipe>
-                <Link to={`/shots/${detail.id}/edit`} className="btn btn-sm btn-outline-light">Modifica</Link>
-                <DeleteShot id={detail.id} name={detail.name} />
-              </div>
-            )}
           </div>
         )}
       </div>

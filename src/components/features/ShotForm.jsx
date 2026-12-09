@@ -200,7 +200,7 @@ function ShotFormFields({ updateId }) {
 
       <fieldset disabled={!isShotLoaded} aria-busy={!isShotLoaded} className="vstack gap-3 border-0 p-0 m-0">
       {TEXT_INPUTS.map(({ name, label, maxLength, rows }) => (
-        <div key={name}>
+        <div key={name} className="menu-row">
           <label htmlFor={name} className="form-label slate-label">{label}</label>
           {rows ? (
             <textarea id={name} name={name} rows={rows} maxLength={maxLength} required className="form-control" value={fields[name]} onChange={updateField} />
@@ -210,26 +210,24 @@ function ShotFormFields({ updateId }) {
         </div>
       ))}
 
-      <div className="row g-3">
-        <div className="col-sm-6">
-          <label htmlFor="familyId" className="form-label slate-label">Famiglia</label>
-          <select id="familyId" name="familyId" className="form-select" value={fields.familyId} onChange={updateField}>
-            {families.map((family) => (
-              <option key={family.id} value={family.id}>{family.name}</option>
-            ))}
-          </select>
-        </div>
-        <div className="col-sm-6">
-          <label htmlFor="equipment" className="form-label slate-label">Attrezzatura</label>
-          <select id="equipment" name="equipment" className="form-select" value={fields.equipment} onChange={updateField}>
-            {EQUIPMENT.map((item) => (
-              <option key={item.value} value={item.value}>{item.label}</option>
-            ))}
-          </select>
-        </div>
+      <div className="menu-row">
+        <label htmlFor="familyId" className="form-label slate-label">Famiglia</label>
+        <select id="familyId" name="familyId" className="form-select" value={fields.familyId} onChange={updateField}>
+          {families.map((family) => (
+            <option key={family.id} value={family.id}>{family.name}</option>
+          ))}
+        </select>
+      </div>
+      <div className="menu-row">
+        <label htmlFor="equipment" className="form-label slate-label">Attrezzatura</label>
+        <select id="equipment" name="equipment" className="form-select" value={fields.equipment} onChange={updateField}>
+          {EQUIPMENT.map((item) => (
+            <option key={item.value} value={item.value}>{item.label}</option>
+          ))}
+        </select>
       </div>
 
-      <div className="frame-field">
+      <div className="menu-row frame-field">
         <label htmlFor="frame" className="form-label slate-label">Fotogramma</label>
         {previewUrl && (
           <img className="shot-frame frame-photo" src={previewUrl} alt="Anteprima del fotogramma" width={640} height={360} />
@@ -257,13 +255,13 @@ function ShotFormFields({ updateId }) {
         )}
       </div>
 
-      <div>
+      <div className="menu-row">
         <label htmlFor="frameCredit" className="form-label slate-label">Credito della foto</label>
         <input id="frameCredit" name="frameCredit" maxLength={255} className="form-control" value={fields.frameCredit} onChange={updateField} aria-describedby="frameCredit-help" />
         <div id="frameCredit-help" className="form-text">Facoltativo: autore, fonte e licenza, per esempio «Nome · StockSnap · CC0».</div>
       </div>
 
-      <div>
+      <div className="menu-actions">
         <button type="submit" className="btn btn-warning" disabled={isSaving}>Salva</button>
       </div>
       </fieldset>

@@ -60,6 +60,11 @@ function renderAt(path) {
   render(<App />);
 }
 
+// The owner's write actions live in the camera MENU: open it first, like on the real thing.
+async function openOwnerMenu() {
+  await userEvent.click(await screen.findByRole('button', { name: /^Menu/ }));
+}
+
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -121,6 +126,61 @@ describe('App', () => {
     expect(await screen.findByRole('heading', { name: 'Primo piano' })).toBeInTheDocument();
   });
 
+  test('G toggles the contact sheet, and a held G does not flash it shut', async () => {
+    mockApi();
+    renderAt('/shots/21');
+    await screen.findByRole('heading', { name: 'Primo piano' });
+
+    fireEvent.keyDown(window, { key: 'g' });
+    fireEvent.keyDown(window, { key: 'g', repeat: true });
+    expect(await screen.findByRole('dialog', { name: /Provini/ })).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: 'G', shiftKey: true });
+    expect(screen.getByRole('dialog', { name: /Provini/ })).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'g' });
+    expect(screen.queryByRole('dialog', { name: /Provini/ })).not.toBeInTheDocument();
+  });
+
+  test('arrow keys do not turn the ring behind an open panel', async () => {
+    mockApi();
+    renderAt('/shots/21');
+    await screen.findByRole('heading', { name: 'Primo piano' });
+
+    fireEvent.keyDown(window, { key: 'g' });
+    await screen.findByRole('dialog', { name: /Provini/ });
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+
+    expect(window.location.pathname).toBe('/shots/21');
+  });
+
+  test('G opens the contact sheet of the family; picking a frame focuses it', async () => {
+    mockApi();
+    renderAt('/shots/21');
+    await screen.findByText('Inquadratura · 01/02');
+
+    await userEvent.keyboard('g');
+    const sheet = await screen.findByRole('dialog', { name: 'Provini · Inquadratura' });
+    expect(within(sheet).getByRole('button', { name: /Primo piano/ })).toHaveAttribute('aria-current', 'true');
+    await userEvent.click(within(sheet).getByRole('button', { name: /Campo lungo/ }));
+
+    await waitFor(() => expect(window.location.pathname).toBe('/shots/22'));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  test('Escape closes the contact sheet and gives focus back', async () => {
+    mockApi();
+    renderAt('/shots/21');
+    const opener = await screen.findByRole('button', { name: 'Provini' });
+
+    await userEvent.click(opener);
+    expect(await screen.findByRole('dialog', { name: 'Provini · Inquadratura' })).toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(opener).toHaveFocus();
+    expect(window.location.pathname).toBe('/shots/21');
+  });
+
   test('a held arrow key does not race through the ring', async () => {
     mockApi();
     renderAt('/shots/21');
@@ -158,6 +218,73 @@ describe('App', () => {
     await userEvent.keyboard('{ArrowDown}');
 
     expect(await screen.findByRole('heading', { name: 'Carrellata' })).toBeInTheDocument();
+  });
+
+  test('a number key jumps the dial straight to that family', async () => {
+    mockApi();
+    renderAt('/shots/21');
+    await screen.findByText('Inquadratura · 01/02');
+
+    await userEvent.keyboard('2');
+
+    expect(await screen.findByRole('heading', { name: 'Carrellata' })).toBeInTheDocument();
+    expect(window.location.pathname).toBe('/shots/30');
+  });
+
+  test('a keydown without a key (autofill, IME) is ignored, not thrown', async () => {
+    mockApi();
+    renderAt('/shots/21');
+    await screen.findByText('Inquadratura · 01/02');
+    const event = new Event('keydown', { cancelable: true });
+    const errors = [];
+    const onError = (e) => errors.push(e);
+    window.addEventListener('error', onError);
+
+    window.dispatchEvent(event);
+
+    window.removeEventListener('error', onError);
+    expect(errors).toHaveLength(0);
+    expect(window.location.pathname).toBe('/shots/21');
+  });
+
+  test('a number key with no family behind it does nothing', async () => {
+    mockApi();
+    renderAt('/shots/21');
+    await screen.findByText('Inquadratura · 01/02');
+
+    await userEvent.keyboard('9');
+
+    expect(window.location.pathname).toBe('/shots/21');
+  });
+
+  test('F turns the format to the next one, and round again', async () => {
+    mockApi();
+    renderAt('/');
+    const formats = screen.getByRole('group', { name: 'Formato del quadro' });
+    const pressed = () => within(formats).getAllByRole('button').find((b) => b.getAttribute('aria-pressed') === 'true').textContent;
+    const order = ['2.39:1', '16:9', '9:16'];
+    const start = order.indexOf(pressed());
+
+    await userEvent.keyboard('f');
+    expect(pressed()).toBe(order[(start + 1) % 3]);
+    await userEvent.keyboard('f');
+    await userEvent.keyboard('f');
+    expect(pressed()).toBe(order[start]);
+  });
+
+  test('number keys and F stay still behind an open panel', async () => {
+    mockApi();
+    renderAt('/shots/21');
+    await screen.findByText('Inquadratura · 01/02');
+    const formats = screen.getByRole('group', { name: 'Formato del quadro' });
+    const before = within(formats).getAllByRole('button').map((b) => b.getAttribute('aria-pressed')).join();
+
+    await userEvent.keyboard('g');
+    await screen.findByRole('dialog');
+    await userEvent.keyboard('2f');
+
+    expect(window.location.pathname).toBe('/shots/21');
+    expect(within(formats).getAllByRole('button').map((b) => b.getAttribute('aria-pressed')).join()).toBe(before);
   });
 
   test('the format switch crops the viewfinder', async () => {
@@ -208,7 +335,8 @@ describe('App', () => {
     expect(await screen.findByRole('heading', { name: 'Primo piano' })).toBeInTheDocument();
     expect(screen.getByRole('img', { name: 'Fotogramma non ancora disponibile' })).toBeInTheDocument();
     expect(screen.getByText(/Gimbal/)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Modifica' })).toHaveAttribute('href', '/shots/21/edit');
+    await openOwnerMenu();
+    expect(screen.getByRole('link', { name: /Modifica/ })).toHaveAttribute('href', '/shots/21/edit');
   });
 
   test('a shot the API does not know leads to the 404 page', async () => {
@@ -224,6 +352,7 @@ describe('App', () => {
     vi.spyOn(window, 'confirm').mockReturnValue(false);
     renderAt('/shots/21');
 
+    await openOwnerMenu();
     await userEvent.click(await screen.findByRole('button', { name: 'Elimina' }));
 
     expect(window.confirm).toHaveBeenCalledWith('Eliminare «Primo piano» dall’atlante?');
@@ -235,6 +364,7 @@ describe('App', () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     renderAt('/shots/21');
 
+    await openOwnerMenu();
     await userEvent.click(await screen.findByRole('button', { name: 'Elimina' }));
 
     expect(fetchMock).toHaveBeenCalledWith(`${API}/shots/21`, DELETE_REQUEST);
@@ -249,6 +379,7 @@ describe('App', () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     renderAt('/shots/21');
 
+    await openOwnerMenu();
     await userEvent.click(await screen.findByRole('button', { name: 'Elimina' }));
 
     expect(await screen.findByText('Eliminazione non riuscita')).toBeInTheDocument();
@@ -314,6 +445,7 @@ describe('App', () => {
     const fetchMock = mockApi();
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     renderAt('/shots/21');
+    await openOwnerMenu();
     const button = await screen.findByRole('button', { name: 'Elimina' });
 
     await userEvent.dblClick(button);
@@ -328,6 +460,7 @@ describe('App', () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     renderAt('/shots/21');
 
+    await openOwnerMenu();
     await userEvent.click(await screen.findByRole('button', { name: 'Elimina' }));
 
     expect(await screen.findByText('Inquadratura eliminata')).toBeInTheDocument();
@@ -348,6 +481,7 @@ describe('App', () => {
     renderAt('/shots/21');
 
     expect(await screen.findByRole('heading', { name: 'Primo piano' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Menu/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Modifica' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Elimina' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Nuova inquadratura' })).not.toBeInTheDocument();
@@ -358,10 +492,35 @@ describe('App', () => {
     mockApi();
     renderAt('/');
 
-    expect(screen.getByRole('link', { name: 'Nuova inquadratura' })).toHaveAttribute('href', '/shots/new');
+    await openOwnerMenu();
+    expect(screen.getByRole('link', { name: /Nuova inquadratura/ })).toHaveAttribute('href', '/shots/new');
     await userEvent.click(screen.getByRole('button', { name: 'Esci' }));
 
     expect(auth0Session().logout).toHaveBeenCalledWith({ logoutParams: { returnTo: window.location.origin } });
+  });
+
+  test('M opens the owner menu on the shot in focus; Escape closes it and gives focus back', async () => {
+    mockApi();
+    renderAt('/shots/21');
+    await screen.findByRole('heading', { name: 'Primo piano' });
+
+    fireEvent.keyDown(window, { key: 'm' });
+    const menu = await screen.findByRole('dialog', { name: /Menu/ });
+    expect(menu).toHaveTextContent('Primo piano');
+    expect(screen.getByRole('link', { name: /Modifica/ })).toHaveFocus();
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: /Menu/ })).not.toBeInTheDocument();
+  });
+
+  test('a visitor pressing M gets no menu', async () => {
+    setAuth0({ isAuthenticated: false });
+    mockApi();
+    renderAt('/shots/21');
+    await screen.findByRole('heading', { name: 'Primo piano' });
+
+    fireEvent.keyDown(window, { key: 'm' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   test('the login page sends the visitor to Auth0', async () => {
@@ -396,6 +555,7 @@ describe('App', () => {
     const fetchMock = mockApi();
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     renderAt('/shots/21');
+    await openOwnerMenu();
     const button = await screen.findByRole('button', { name: 'Elimina' });
 
     await userEvent.click(button);
@@ -428,6 +588,7 @@ describe('App', () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     renderAt('/shots/21');
 
+    await openOwnerMenu();
     await userEvent.click(await screen.findByRole('button', { name: 'Elimina' }));
 
     expect(await screen.findByText(/accedi di nuovo/i)).toBeInTheDocument();

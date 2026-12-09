@@ -81,6 +81,9 @@ h1 { font-size: clamp(2.6rem, 1.6rem + 4vw, 5rem); }
 
 /* Header and footer */
 .site-header { border-bottom: 1px solid var(--rule); padding: 1rem 0; background: var(--black); position: relative; z-index: 2; }
+.site-nav { gap: 0.5rem 1.5rem; }
+.site-nav a { white-space: nowrap; }
+@media (max-width: 420px) { .site-nav { gap: 0.4rem 1rem; } }
 .brand { color: var(--osd); text-decoration: none; font-size: 1.5rem; display: flex; align-items: center; gap: 0.6rem; }
 .brand:hover { color: var(--osd); }
 .brand-mark { width: 0.9rem; height: 0.9rem; border: 2px solid var(--focus); }
@@ -156,6 +159,53 @@ h1 { font-size: clamp(2.6rem, 1.6rem + 4vw, 5rem); }
 .form-page { max-width: 46rem; }
 .form-page h1 { margin-bottom: 2rem; }
 .form-text { color: var(--osd-dim); font-size: 0.78rem; }
+/* Form pages as a camera menu: numbered rows, label left, the active row lit in yellow */
+.camera-menu { max-width: 60rem; }
+.camera-menu h1 { margin-bottom: 2.5rem; padding-bottom: 1rem; border-bottom: 1px solid var(--focus); }
+.form-crumb { color: var(--osd-dim); }
+.form-crumb span { margin: 0 0.4em; color: var(--focus); }
+.form-crumb b { font-weight: inherit; color: var(--focus); }
+.camera-menu .shot-form, .camera-menu .shot-form fieldset { gap: 0 !important; counter-reset: menu-row; }
+.camera-menu .menu-row {
+  counter-increment: menu-row;
+  display: grid; grid-template-columns: 2.5rem 12rem minmax(0, 1fr); column-gap: 1rem; align-items: start;
+  padding: 1rem 0.75rem; border-bottom: 1px solid var(--rule);
+  position: relative; transition: background-color var(--fast, 150ms) ease;
+}
+.camera-menu .menu-row::before {
+  content: counter(menu-row, decimal-leading-zero);
+  grid-column: 1; padding-top: 0.55rem;
+  font-family: var(--mono); font-size: 0.72rem; letter-spacing: 0.1em; color: var(--osd-dim);
+}
+.camera-menu .menu-row > label { grid-column: 2; margin: 0; padding-top: 0.55rem; }
+.camera-menu .menu-row > :not(label) { grid-column: 3; }
+.camera-menu .menu-row:focus-within { background: rgb(255 216 74 / 0.08); }
+.camera-menu .menu-row:focus-within::before,
+.camera-menu .menu-row:focus-within > label { color: var(--focus); }
+.camera-menu .form-control, .camera-menu .form-select {
+  background-color: transparent; border-width: 0 0 1px; border-color: var(--osd-dim); padding-left: 0.25rem;
+}
+.camera-menu .form-control:focus, .camera-menu .form-select:focus {
+  background-color: transparent; border-color: var(--focus); box-shadow: none;
+}
+.camera-menu .form-control:focus-visible, .camera-menu .form-select:focus-visible {
+  outline: 2px solid var(--focus); outline-offset: 2px;
+}
+.camera-menu .form-select option { background: var(--black); color: var(--osd); }
+.camera-menu textarea.form-control { border-width: 1px; }
+.camera-menu input[type='file'].form-control { border-width: 1px; }
+.camera-menu .frame-field .shot-frame { max-width: 32rem; }
+.camera-menu .frame-action { justify-self: start; }
+.camera-menu .menu-actions { display: flex; justify-content: flex-end; padding: 1.5rem 0.75rem 0; }
+.camera-menu .menu-actions .btn { min-width: 10rem; border-radius: 0; letter-spacing: 0.18em; }
+@media (max-width: 760px) {
+  .camera-menu .menu-row { grid-template-columns: 2rem minmax(0, 1fr); row-gap: 0.4rem; padding: 0.9rem 0.5rem; }
+  .camera-menu .menu-row > label { padding-top: 0.1rem; }
+  .camera-menu .menu-row::before { padding-top: 0.1rem; }
+  .camera-menu .menu-row > :not(label) { grid-column: 1 / -1; }
+  .camera-menu .menu-actions .btn { width: 100%; }
+}
+
 .not-found { max-width: 36rem; padding: 3rem 0; }
 .not-found h1 { margin-bottom: 1rem; }
 .not-found-frame { margin-bottom: 2rem; }

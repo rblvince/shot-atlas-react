@@ -55,7 +55,7 @@ export default function Stage({ src, name, ratio, onSwipe, children }) {
     >
       <div className="mirino-frames">
         {shown.previous && shown.previous !== failedSrc && (
-          <img key={`was-${shown.previous}`} className="mirino-photo" src={shown.previous} alt="" aria-hidden="true" />
+          <img key={`was-${shown.previous}`} className="mirino-photo is-leaving" src={shown.previous} alt="" aria-hidden="true" />
         )}
         {isMissing ? (
           <div className="mirino-photo mirino-empty" role="img" aria-label="Fotogramma non ancora disponibile">
@@ -77,7 +77,8 @@ export default function Stage({ src, name, ratio, onSwipe, children }) {
       <div className="mirino-mask is-left" aria-hidden="true" />
       <div className="mirino-mask is-right" aria-hidden="true" />
       <div className="mirino-corners" aria-hidden="true"><i /><i /><i /><i /></div>
-      <span className="mirino-af" aria-hidden="true" />
+      {/* keyed by the still, so the square hunts and locks again on every new shot */}
+      <span key={`af-${shown.current}`} className="mirino-af" aria-hidden="true" />
       {children}
     </main>
   );
