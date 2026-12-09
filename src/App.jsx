@@ -6,6 +6,7 @@ import NewShotPage from './pages/NewShotPage.jsx';
 import ShotDetailPage from './pages/ShotDetailPage.jsx';
 import EditShotPage from './pages/EditShotPage.jsx';
 import NotFoundPage from './pages/NotFoundPage.jsx';
+import LoginPage from './pages/LoginPage.jsx';
 
 export default function App() {
   return (
@@ -17,6 +18,7 @@ export default function App() {
           <Route path="/shots/new" element={<NewShotPage />} />
           <Route path="/shots/:id" element={<ShotDetailPage />} />
           <Route path="/shots/:id/edit" element={<EditShotPage />} />
+          <Route path="/login" element={<LoginPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
       </Routes>

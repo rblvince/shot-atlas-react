@@ -39,6 +39,8 @@ const FIELD_LABELS = {
 };
 
 const GENERIC_ERROR = 'Qualcosa è andato storto. Riprova più tardi.';
+/** Shown when the session is missing or expired: no token, or a 401 from the API. */
+export const SESSION_ERROR = 'La sessione è scaduta o manca: accedi di nuovo.';
 
 // Same limits as the upload middleware in webapp-express (PUT /shots/:id/frame).
 export const FRAME_MAX_BYTES = 2 * 1024 * 1024;
@@ -52,6 +54,9 @@ const KNOWN_ERRORS = {
   'Frame too large (max 2 MB)': FRAME_SIZE_ERROR,
   'Missing frame file': 'Il file del fotogramma non è arrivato al server.',
   'Invalid upload': 'Il file del fotogramma non è arrivato al server.',
+  Unauthorized: SESSION_ERROR,
+  Forbidden: 'Questo account non è autorizzato a modificare l’atlante.',
+  'Too many requests, try again later': 'Troppe modifiche in poco tempo: riprova tra qualche minuto.',
 };
 
 /** Query string for GET /shots: only the filters the API knows, never empty values. */

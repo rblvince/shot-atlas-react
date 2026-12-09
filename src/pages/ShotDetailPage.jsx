@@ -1,4 +1,5 @@
 import { Link, Navigate, useParams } from 'react-router-dom';
+import { useAuth0 } from '@auth0/auth0-react';
 import useApi from '../hooks/useApi.js';
 import useDocumentTitle from '../hooks/useDocumentTitle.js';
 import { equipmentLabel, serverErrorMessage } from '../lib/shots.js';
@@ -10,6 +11,7 @@ import Alert from '../components/ui/Alert.jsx';
 // Detail of one shot. A 404 (or a 400 for an id like "abc") from the API leads to the frontend 404.
 export default function ShotDetailPage() {
   const { id } = useParams();
+  const { isAuthenticated } = useAuth0();
   const { data: answer, error: requestError, status, isLoading } = useApi(`/shots/${encodeURIComponent(id)}`);
   // Never trust the shape of an external answer: a shot without its family is an error, not a crash.
   const isShotShaped = answer === null || typeof answer.family?.id === 'number';
@@ -42,10 +44,13 @@ export default function ShotDetailPage() {
               <p className="mb-0">{shot.phoneTip}</p>
             </aside>
 
-            <div className="d-flex gap-2 mt-4">
-              <Link to={`/shots/${shot.id}/edit`} className="btn btn-outline-light">Modifica</Link>
-              <DeleteShot id={shot.id} name={shot.name} />
-            </div>
+            {/* Only the owner sees the write buttons; the API refuses the others anyway. */}
+            {isAuthenticated && (
+              <div className="d-flex gap-2 mt-4">
+                <Link to={`/shots/${shot.id}/edit`} className="btn btn-outline-light">Modifica</Link>
+                <DeleteShot id={shot.id} name={shot.name} />
+              </div>
+            )}
           </div>
         </article>
       )}

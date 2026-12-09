@@ -95,6 +95,18 @@ describe('toShotPayload', () => {
 });
 
 describe('serverErrorMessage', () => {
+  test('asks to log in again on a 401', () => {
+    expect(serverErrorMessage({ status: 401, error: 'Unauthorized' })).toMatch(/accedi di nuovo/i);
+  });
+
+  test('explains that this account cannot edit (403)', () => {
+    expect(serverErrorMessage({ status: 403, error: 'Forbidden' })).toMatch(/non è autorizzato/);
+  });
+
+  test('asks to wait when writes are rate limited (429)', () => {
+    expect(serverErrorMessage({ status: 429, error: 'Too many requests, try again later' })).toMatch(/riprova tra qualche minuto/);
+  });
+
   test('explains a duplicate name (409)', () => {
     expect(serverErrorMessage({ status: 409, error: 'Shot name already exists' })).toBe(
       'Esiste già un’inquadratura con questo nome.',

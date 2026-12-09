@@ -2,7 +2,10 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { API_URL } from '../../lib/api.js';
+import { SESSION_ERROR } from '../../lib/shots.js';
+import useAuthHeader from '../../hooks/useAuthHeader.js';
 
+const UNAUTHORIZED = 401;
 // HTTP status of a DELETE on a shot that no longer exists: the goal (shot gone) is reached anyway.
 const ALREADY_GONE = 404;
 
@@ -10,15 +13,22 @@ const ALREADY_GONE = 404;
 export default function DeleteShot({ id, name }) {
   const navigate = useNavigate();
   const [isDeleting, setIsDeleting] = useState(false);
+  const getAuthHeader = useAuthHeader();
 
   async function handleDelete(e) {
     e.preventDefault();
     if (isDeleting || !window.confirm(`Eliminare «${name}» dall’atlante?`)) return;
     setIsDeleting(true);
+    const authHeader = await getAuthHeader();
+    if (!authHeader) {
+      toast.error(SESSION_ERROR);
+      setIsDeleting(false);
+      return;
+    }
     try {
-      const response = await fetch(`${API_URL}/shots/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      const response = await fetch(`${API_URL}/shots/${encodeURIComponent(id)}`, { method: 'DELETE', headers: authHeader });
       if (!response.ok && response.status !== ALREADY_GONE) {
-        toast.error('Eliminazione non riuscita');
+        toast.error(response.status === UNAUTHORIZED ? SESSION_ERROR : 'Eliminazione non riuscita');
         setIsDeleting(false);
         return;
       }

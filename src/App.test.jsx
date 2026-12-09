@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import App from './App.jsx';
+import { TEST_TOKEN, auth0Session, setAuth0 } from './test/auth0.js';
 
 // Integration tests: the whole app (router, layout, pages, useApi) against a fake API.
 const API = 'http://localhost:3000';
@@ -19,6 +20,7 @@ const page = (n) => ({
   results: [{ ...SHOT, id: 20 + n, name: `Scheda pagina ${n}` }],
 });
 
+const DELETE_REQUEST = { method: 'DELETE', headers: { Authorization: `Bearer ${TEST_TOKEN}` } };
 const json = (status, body) => ({ ok: status < 400, status, json: async () => body });
 
 // Fake API by URL; `overrides` replaces single answers.
@@ -123,7 +125,7 @@ describe('App', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Elimina' }));
 
     expect(window.confirm).toHaveBeenCalledWith('Eliminare «Primo piano» dall’atlante?');
-    expect(fetchMock).not.toHaveBeenCalledWith(`${API}/shots/21`, { method: 'DELETE' });
+    expect(fetchMock).not.toHaveBeenCalledWith(`${API}/shots/21`, DELETE_REQUEST);
   });
 
   test('confirmed delete sends DELETE and goes back to the catalogue with a toast', async () => {
@@ -133,7 +135,7 @@ describe('App', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: 'Elimina' }));
 
-    expect(fetchMock).toHaveBeenCalledWith(`${API}/shots/21`, { method: 'DELETE' });
+    expect(fetchMock).toHaveBeenCalledWith(`${API}/shots/21`, DELETE_REQUEST);
     expect(await screen.findByText('Inquadratura eliminata')).toBeInTheDocument();
     await waitFor(() => expect(window.location.pathname).toBe('/shots'));
   });
@@ -236,6 +238,98 @@ describe('App', () => {
 
     expect(await screen.findByRole('heading', { name: 'Modifica l’inquadratura' })).toBeInTheDocument();
     await waitFor(() => expect(screen.getByLabelText('Nome')).toHaveValue('Primo piano'));
+  });
+
+  test('a visitor sees neither the write links nor the logout button', async () => {
+    setAuth0({ isAuthenticated: false });
+    mockApi();
+    renderAt('/shots/21');
+
+    expect(await screen.findByRole('heading', { name: 'Primo piano' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Modifica' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Elimina' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Nuova inquadratura' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Esci' })).not.toBeInTheDocument();
+  });
+
+  test('the owner sees the new-shot link and logs out back to the home', async () => {
+    mockApi();
+    renderAt('/');
+
+    expect(screen.getByRole('link', { name: 'Nuova inquadratura' })).toHaveAttribute('href', '/shots/new');
+    await userEvent.click(screen.getByRole('button', { name: 'Esci' }));
+
+    expect(auth0Session().logout).toHaveBeenCalledWith({ logoutParams: { returnTo: window.location.origin } });
+  });
+
+  test('the login page sends the visitor to Auth0', async () => {
+    setAuth0({ isAuthenticated: false });
+    mockApi();
+    renderAt('/login');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Accedi' }));
+
+    expect(auth0Session().loginWithRedirect).toHaveBeenCalled();
+  });
+
+  test('the login page tells the owner they are already in', () => {
+    mockApi();
+    renderAt('/login');
+
+    expect(screen.getByText(/Ha già effettuato l’accesso/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Accedi' })).not.toBeInTheDocument();
+  });
+
+  test('the login page waits while Auth0 checks the session', () => {
+    setAuth0({ isAuthenticated: false, isLoading: true });
+    mockApi();
+    renderAt('/login');
+
+    expect(screen.getByRole('status')).toHaveTextContent('Caricamento');
+    expect(screen.queryByRole('button', { name: 'Accedi' })).not.toBeInTheDocument();
+  });
+
+  test('delete without a usable session sends nothing and asks to log in again', async () => {
+    setAuth0({ getAccessTokenSilently: vi.fn(async () => { throw new Error('login_required'); }) });
+    const fetchMock = mockApi();
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    renderAt('/shots/21');
+    const button = await screen.findByRole('button', { name: 'Elimina' });
+
+    await userEvent.click(button);
+
+    expect(await screen.findByText(/accedi di nuovo/i)).toBeInTheDocument();
+    expect(fetchMock.mock.calls.some(([, options]) => options?.method === 'DELETE')).toBe(false);
+    expect(button).toBeEnabled();
+  });
+
+  test('a visitor who types the form URL lands on the 404 page', async () => {
+    setAuth0({ isAuthenticated: false });
+    mockApi();
+    renderAt('/shots/new');
+
+    expect(await screen.findByRole('heading', { name: 'Questa scena non è nel copione.' })).toBeInTheDocument();
+    expect(window.location.pathname).toBe('/404');
+  });
+
+  test('while Auth0 is still checking the session the form waits instead of redirecting', () => {
+    setAuth0({ isAuthenticated: false, isLoading: true });
+    mockApi();
+    renderAt('/shots/new');
+
+    expect(window.location.pathname).toBe('/shots/new');
+    expect(screen.queryByLabelText('Nome')).not.toBeInTheDocument();
+  });
+
+  test('delete with an expired session asks to log in again', async () => {
+    mockApi({ DELETE: json(401, { error: 'Unauthorized', status: 401 }) });
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    renderAt('/shots/21');
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Elimina' }));
+
+    expect(await screen.findByText(/accedi di nuovo/i)).toBeInTheDocument();
+    expect(window.location.pathname).toBe('/shots/21');
   });
 
   test('unknown URLs render the 404 page and the menu marks no wrong item', async () => {

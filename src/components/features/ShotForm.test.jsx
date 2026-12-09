@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import ShotForm from './ShotForm.jsx';
+import { TEST_TOKEN, setAuth0 } from '../../test/auth0.js';
 
 const API = 'http://localhost:3000';
 const FAMILIES = [
@@ -68,6 +69,45 @@ describe('ShotForm', () => {
     const [url, options] = fetch.mock.calls.find(([, opts]) => opts?.method === 'POST');
     expect(url).toBe(`${API}/shots`);
     expect(JSON.parse(options.body)).toMatchObject({ name: 'Dolly zoom', familyId: 6, frame: null });
+    expect(options.headers).toEqual({ 'Content-Type': 'application/json', Authorization: `Bearer ${TEST_TOKEN}` });
+  });
+
+  test('for a visitor the form makes no request and leads to the 404', async () => {
+    setAuth0({ isAuthenticated: false });
+    render(
+      <MemoryRouter initialEntries={['/form']}>
+        <Routes>
+          <Route path="/form" element={<ShotForm updateId="21" />} />
+          <Route path="/404" element={<p>Pagina 404</p>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('Pagina 404')).toBeInTheDocument();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  test('when the session cannot give a token, nothing is sent and the user is asked to log in', async () => {
+    setAuth0({ getAccessTokenSilently: vi.fn(async () => { throw new Error('login_required'); }) });
+    const user = userEvent.setup();
+    renderForm();
+    await screen.findByRole('option', { name: 'Movimento' });
+    await fillRequired(user);
+    await user.click(screen.getByRole('button', { name: 'Salva' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/accedi di nuovo/i);
+    expect(fetch.mock.calls.some(([, o]) => o?.method === 'POST')).toBe(false);
+  });
+
+  test('a 401 from the server asks to log in again', async () => {
+    vi.stubGlobal('fetch', mockApi(json(401, { error: 'Unauthorized', status: 401 })));
+    const user = userEvent.setup();
+    renderForm();
+    await screen.findByRole('option', { name: 'Movimento' });
+    await fillRequired(user);
+    await user.click(screen.getByRole('button', { name: 'Salva' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/accedi di nuovo/i);
   });
 
   test('shows the 409 error from the server and stays on the form', async () => {
@@ -133,6 +173,17 @@ describe('ShotForm frame upload', () => {
   }
 
   const putCall = () => fetch.mock.calls.find(([, opts]) => opts?.method === 'PUT');
+
+  test('the upload carries the token too, without a Content-Type', async () => {
+    const user = userEvent.setup();
+    renderForm('21');
+    await screen.findByRole('img', { name: 'Fotogramma: Primo piano' });
+    await user.upload(screen.getByLabelText('Fotogramma'), png());
+    await user.click(screen.getByRole('button', { name: 'Salva' }));
+
+    await waitFor(() => expect(putCall()).toBeDefined());
+    expect(putCall()[1].headers).toEqual({ Authorization: `Bearer ${TEST_TOKEN}` });
+  });
 
   beforeEach(() => {
     frameResponse = json(200, { id: 40, frame: '/uploads/40-0123456789abcdef.png' });

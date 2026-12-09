@@ -1,19 +1,23 @@
 import { useEffect, useRef, useState } from 'react';
+import { useAuth0 } from '@auth0/auth0-react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { API_URL } from '../../lib/api.js';
 import {
-  EMPTY_SHOT, EQUIPMENT, FRAME_TYPES, checkFrameFile, readJson, serverErrorMessage, shotToFields, toShotPayload,
+  EMPTY_SHOT, EQUIPMENT, FRAME_TYPES, SESSION_ERROR, checkFrameFile, readJson, serverErrorMessage, shotToFields, toShotPayload,
 } from '../../lib/shots.js';
+import useAuthHeader from '../../hooks/useAuthHeader.js';
+import Loader from '../ui/Loader.jsx';
 import Alert from '../ui/Alert.jsx';
 import ShotFrame from './ShotFrame.jsx';
 
 // Sends the chosen file to PUT /shots/:id/frame. Returns null when it worked, else a message for the user.
-async function uploadShotFrame(id, file) {
+// No Content-Type: the browser writes it for FormData, with the boundary between the parts.
+async function uploadShotFrame(id, file, authHeader) {
   const body = new FormData();
   body.append('frame', file);
   try {
-    const response = await fetch(`${API_URL}/shots/${encodeURIComponent(id)}/frame`, { method: 'PUT', body });
+    const response = await fetch(`${API_URL}/shots/${encodeURIComponent(id)}/frame`, { method: 'PUT', headers: authHeader, body });
     return response.ok ? null : serverErrorMessage(await readJson(response));
   } catch {
     return serverErrorMessage(null);
@@ -28,9 +32,26 @@ const TEXT_INPUTS = [
   { name: 'phoneTip', label: 'Consiglio per il telefono', maxLength: 2000, rows: 3 },
 ];
 
-// One form to create (POST) and edit (PATCH): with `updateId` it loads the shot and saves on it.
+// Hiding the links is not enough: whoever types /shots/new by hand without a session gets the 404.
+// Auth0 reads the session asynchronously, so the check waits until it has finished. The form itself
+// mounts only for the owner: a visitor triggers no request at all.
 export default function ShotForm({ updateId }) {
   const navigate = useNavigate();
+  const { isLoading: isCheckingSession, isAuthenticated } = useAuth0();
+
+  useEffect(() => {
+    if (!isCheckingSession && !isAuthenticated) navigate('/404', { replace: true });
+  }, [isCheckingSession, isAuthenticated, navigate]);
+
+  if (isCheckingSession) return <Loader />;
+  if (!isAuthenticated) return null;
+  return <ShotFormFields updateId={updateId} />;
+}
+
+// One form to create (POST) and edit (PATCH): with `updateId` it loads the shot and saves on it.
+function ShotFormFields({ updateId }) {
+  const navigate = useNavigate();
+  const getAuthHeader = useAuthHeader();
   const [fields, setFields] = useState(EMPTY_SHOT);
   const [families, setFamilies] = useState([]);
   const [error, setError] = useState(null);
@@ -138,10 +159,16 @@ export default function ShotForm({ updateId }) {
     setIsSaving(true);
     const url = updateId ? `${API_URL}/shots/${encodeURIComponent(updateId)}` : `${API_URL}/shots`;
     const method = updateId ? 'PATCH' : 'POST';
+    const authHeader = await getAuthHeader();
+    if (!authHeader) {
+      setError(SESSION_ERROR);
+      setIsSaving(false);
+      return;
+    }
     try {
       const response = await fetch(url, {
         method,
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...authHeader },
         body: JSON.stringify(toShotPayload(fields)),
       });
       const data = await readJson(response);
@@ -154,7 +181,7 @@ export default function ShotForm({ updateId }) {
       let uploadError = null;
       if (chosenFrame) {
         uploadError = savedId
-          ? await uploadShotFrame(savedId, chosenFrame.file)
+          ? await uploadShotFrame(savedId, chosenFrame.file, authHeader)
           : 'la risposta del server non indica l’inquadratura. Aggiungilo modificandola.';
       }
       if (uploadError) toast.error(`Inquadratura salvata, ma il fotogramma non è stato caricato: ${uploadError}`);
