@@ -4,7 +4,7 @@ import { useAuth0 } from '@auth0/auth0-react';
 import useApi from '../hooks/useApi.js';
 import useDocumentTitle from '../hooks/useDocumentTitle.js';
 import { equipmentLabel, serverErrorMessage } from '../lib/shots.js';
-import ShotFrame from '../components/features/ShotFrame.jsx';
+import Viewfinder from '../components/features/Viewfinder.jsx';
 import DeleteShot from '../components/features/DeleteShot.jsx';
 import RetryAlert from '../components/ui/RetryAlert.jsx';
 import { ShotDetailSkeleton } from '../components/ui/Skeletons.jsx';
@@ -41,7 +41,7 @@ export default function ShotDetailPage() {
       )}
       {shot !== null && (
         <article className="shot-detail" style={{ '--family': shot.family.color }}>
-          <ShotFrame frame={shot.frame} name={shot.name} />
+          <Viewfinder frame={shot.frame} name={shot.name} credit={shot.frameCredit} />
           <div className="shot-detail-body">
             <Link to={`/shots?family=${shot.family.id}`} className="slate-label family-tag">{shot.family.name}</Link>
             <h1 className="shot-detail-title">{shot.name}</h1>

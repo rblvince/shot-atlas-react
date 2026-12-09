@@ -63,12 +63,13 @@ describe('ShotForm', () => {
     renderForm();
     await screen.findByRole('option', { name: 'Movimento' });
     await fillRequired(user);
+    await user.type(screen.getByLabelText('Credito della foto'), 'Burst · StockSnap · CC0');
     await user.click(screen.getByRole('button', { name: 'Salva' }));
 
     expect(await screen.findByText('Pagina di dettaglio')).toBeInTheDocument();
     const [url, options] = fetch.mock.calls.find(([, opts]) => opts?.method === 'POST');
     expect(url).toBe(`${API}/shots`);
-    expect(JSON.parse(options.body)).toMatchObject({ name: 'Dolly zoom', familyId: 6, frame: null });
+    expect(JSON.parse(options.body)).toMatchObject({ name: 'Dolly zoom', familyId: 6, frame: null, frameCredit: 'Burst · StockSnap · CC0' });
     expect(options.headers).toEqual({ 'Content-Type': 'application/json', Authorization: `Bearer ${TEST_TOKEN}` });
   });
 

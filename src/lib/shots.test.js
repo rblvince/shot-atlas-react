@@ -74,8 +74,16 @@ describe('shotToFields', () => {
     };
     expect(shotToFields(shot)).toEqual({
       name: 'Primo piano', description: 'd', emotion: 'e', phoneTip: 't',
-      equipment: 'NONE', frame: '', familyId: 6,
+      equipment: 'NONE', frame: '', frameCredit: '', familyId: 6,
     });
+  });
+
+  test('keeps the photo credit of the frame', () => {
+    const shot = {
+      name: 'n', description: 'd', emotion: 'e', phoneTip: 't', equipment: 'NONE',
+      frame: '/frames/zoom.jpg', frameCredit: 'Burst · StockSnap · CC0', family: { id: 6 },
+    };
+    expect(shotToFields(shot).frameCredit).toBe('Burst · StockSnap · CC0');
   });
 });
 
@@ -84,8 +92,13 @@ describe('toShotPayload', () => {
     const fields = { ...EMPTY_SHOT, name: '  Dolly  ', description: 'd', emotion: 'e', phoneTip: 't', familyId: '8', frame: '  ' };
     expect(toShotPayload(fields)).toEqual({
       name: 'Dolly', description: 'd', emotion: 'e', phoneTip: 't',
-      equipment: 'NONE', frame: null, familyId: 8,
+      equipment: 'NONE', frame: null, frameCredit: null, familyId: 8,
     });
+  });
+
+  test('trims the photo credit and keeps it when filled in', () => {
+    const payload = toShotPayload({ ...EMPTY_SHOT, familyId: 6, frameCredit: '  Burst · CC0  ' });
+    expect(payload.frameCredit).toBe('Burst · CC0');
   });
 
   test('keeps a non-empty frame path', () => {
@@ -157,6 +170,7 @@ describe('checkFrameFile', () => {
 describe('isPixelFrame', () => {
   test('only the pixel-art frames of the atlas are pixelated', () => {
     expect(isPixelFrame('/frames/primo-piano.png')).toBe(true);
+    expect(isPixelFrame('/frames/primo-piano.jpg')).toBe(false);
     expect(isPixelFrame('/uploads/7-0123456789abcdef.jpg')).toBe(false);
     expect(isPixelFrame(null)).toBe(false);
   });

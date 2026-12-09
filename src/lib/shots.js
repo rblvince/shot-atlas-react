@@ -21,6 +21,7 @@ export const EMPTY_SHOT = {
   phoneTip: '',
   equipment: 'NONE',
   frame: '',
+  frameCredit: '',
   familyId: '',
 };
 
@@ -35,6 +36,7 @@ const FIELD_LABELS = {
   phoneTip: 'Consiglio per il telefono',
   equipment: 'Attrezzatura',
   frame: 'Fotogramma',
+  frameCredit: 'Credito della foto',
   familyId: 'Famiglia',
 };
 
@@ -101,18 +103,21 @@ export function shotToFields(shot) {
     phoneTip: shot.phoneTip,
     equipment: shot.equipment,
     frame: shot.frame ?? '',
+    frameCredit: shot.frameCredit ?? '',
     familyId: shot.family.id,
   };
 }
 
-/** Body for POST/PATCH: trimmed text, familyId as a number, empty frame as null. */
+const orNull = (value) => (value.trim() === '' ? null : value.trim());
+
+/** Body for POST/PATCH: trimmed text, familyId as a number, empty frame and credit as null. */
 export function toShotPayload(fields) {
   const text = Object.fromEntries(TEXT_FIELDS.map((key) => [key, fields[key].trim()]));
-  const frame = fields.frame.trim();
   return {
     ...text,
     equipment: fields.equipment,
-    frame: frame === '' ? null : frame,
+    frame: orNull(fields.frame),
+    frameCredit: orNull(fields.frameCredit ?? ''),
     familyId: Number(fields.familyId),
   };
 }
@@ -144,7 +149,7 @@ export function checkFrameFile(file) {
   return null;
 }
 
-/** The pixel-art frames of the atlas live in /frames: only those are drawn with hard pixels. */
+/** The pixel-art frames of the atlas are the PNGs in /frames: only those are drawn with hard pixels. */
 export function isPixelFrame(frame) {
-  return typeof frame === 'string' && frame.startsWith('/frames/');
+  return typeof frame === 'string' && frame.startsWith('/frames/') && frame.endsWith('.png');
 }

@@ -16,7 +16,7 @@ export default function Header() {
     <header className="site-header">
       <nav className="container d-flex flex-wrap justify-content-between align-items-center gap-3" aria-label="Menu principale">
         <Link to="/" className="brand">
-          <span className="brand-mark" aria-hidden="true" />
+          <span className="brand-mark" aria-hidden="true" /><span className="brand-rec" aria-hidden="true">REC</span>
           Atlante delle inquadrature
         </Link>
         <ul className="d-flex align-items-center gap-4 list-unstyled m-0">

@@ -4,6 +4,11 @@ import useApi from '../hooks/useApi.js';
 import Loader from '../components/ui/Loader.jsx';
 import RetryAlert from '../components/ui/RetryAlert.jsx';
 import useDocumentTitle from '../hooks/useDocumentTitle.js';
+import { API_URL } from '../lib/api.js';
+import { frameUrl } from '../lib/shots.js';
+
+// The opening still of the home: the widest shot of the atlas.
+const HERO_FRAME = frameUrl('/frames/campo-lunghissimo.jpg', API_URL);
 
 // Home: the five families; each one opens the catalogue already filtered.
 export default function HomePage() {
@@ -17,7 +22,15 @@ export default function HomePage() {
 
   return (
     <>
-      <section className="hero">
+      <section className="hero" style={{ '--hero-frame': `url("${HERO_FRAME}")` }}>
+        <span className="vf-corner is-tl" aria-hidden="true" />
+        <span className="vf-corner is-tr" aria-hidden="true" />
+        <span className="vf-corner is-bl" aria-hidden="true" />
+        <span className="vf-corner is-br" aria-hidden="true" />
+        <p className="vf-osd hero-osd" aria-hidden="true">
+          <span className="vf-rec">REC</span>
+          <span>50 inquadrature · 5 famiglie</span>
+        </p>
         <p className="slate-label">Atlante delle inquadrature</p>
         <h1 ref={headingRef} tabIndex={-1} className="hero-title">Ogni inquadratura racconta un’emozione.</h1>
         <p className="hero-lead">
@@ -44,7 +57,7 @@ export default function HomePage() {
         </ol>
       )}
 
-      <Link to="/shots" className="btn btn-outline-light mt-4">Sfoglia tutto l’atlante</Link>
+      <Link to="/shots" className="btn btn-focus mt-4">Sfoglia tutto l’atlante</Link>
     </>
   );
 }

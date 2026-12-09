@@ -258,6 +258,12 @@ function ShotFormFields({ updateId }) {
       </div>
 
       <div>
+        <label htmlFor="frameCredit" className="form-label slate-label">Credito della foto</label>
+        <input id="frameCredit" name="frameCredit" maxLength={255} className="form-control" value={fields.frameCredit} onChange={updateField} aria-describedby="frameCredit-help" />
+        <div id="frameCredit-help" className="form-text">Facoltativo: autore, fonte e licenza, per esempio «Nome · StockSnap · CC0».</div>
+      </div>
+
+      <div>
         <button type="submit" className="btn btn-warning" disabled={isSaving}>Salva</button>
       </div>
       </fieldset>
