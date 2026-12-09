@@ -127,6 +127,9 @@ h1 { font-size: clamp(2rem, 1.4rem + 2.4vw, 3.25rem); line-height: 1.05; }
   background: #000;
 }
 .frame-pixel { image-rendering: pixelated; }
+.frame-photo { object-fit: cover; }
+.frame-field .shot-frame { margin-bottom: 0.5rem; }
+.frame-action { --bs-btn-color: var(--amber); --bs-btn-hover-color: var(--paper); text-underline-offset: 0.2em; }
 .frame-placeholder {
   display: grid;
   place-items: center;

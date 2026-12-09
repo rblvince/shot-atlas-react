@@ -27,3 +27,13 @@ describe('ShotFrame', () => {
     expect(container.querySelector('img')).toHaveAttribute('alt', '');
   });
 });
+
+describe('ShotFrame rendering style', () => {
+  test('pixel-art frames are pixelated, uploaded photos are not', () => {
+    const { rerender } = render(<ShotFrame frame="/frames/primo-piano.png" name="Primo piano" />);
+    expect(screen.getByRole('img')).toHaveClass('frame-pixel');
+    rerender(<ShotFrame frame="/uploads/7-0123456789abcdef.jpg" name="Primo piano" />);
+    expect(screen.getByRole('img')).not.toHaveClass('frame-pixel');
+    expect(screen.getByRole('img')).toHaveClass('frame-photo');
+  });
+});

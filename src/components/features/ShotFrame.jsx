@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { API_URL } from '../../lib/api.js';
-import { frameUrl } from '../../lib/shots.js';
+import { frameUrl, isPixelFrame } from '../../lib/shots.js';
 
-// The pixel-art still of a shot (640×360), or a placeholder when `frame` is empty or the file is missing.
+// The still of a shot (640×360): pixel-art from the atlas or an uploaded photo, or a placeholder when `frame` is empty or the file is missing.
 // In a card the title already names the shot, so the image is decorative (alt="").
 export default function ShotFrame({ frame, name, isDecorative = false }) {
   const src = frameUrl(frame, API_URL);
@@ -18,7 +18,7 @@ export default function ShotFrame({ frame, name, isDecorative = false }) {
 
   return (
     <img
-      className="shot-frame frame-pixel"
+      className={`shot-frame ${isPixelFrame(frame) ? 'frame-pixel' : 'frame-photo'}`}
       src={src}
       alt={isDecorative ? '' : `Fotogramma: ${name}`}
       width={640}

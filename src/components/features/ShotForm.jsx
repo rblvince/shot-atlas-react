@@ -1,9 +1,24 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { API_URL } from '../../lib/api.js';
-import { EMPTY_SHOT, EQUIPMENT, readJson, serverErrorMessage, shotToFields, toShotPayload } from '../../lib/shots.js';
+import {
+  EMPTY_SHOT, EQUIPMENT, FRAME_TYPES, checkFrameFile, readJson, serverErrorMessage, shotToFields, toShotPayload,
+} from '../../lib/shots.js';
 import Alert from '../ui/Alert.jsx';
+import ShotFrame from './ShotFrame.jsx';
+
+// Sends the chosen file to PUT /shots/:id/frame. Returns null when it worked, else a message for the user.
+async function uploadShotFrame(id, file) {
+  const body = new FormData();
+  body.append('frame', file);
+  try {
+    const response = await fetch(`${API_URL}/shots/${encodeURIComponent(id)}/frame`, { method: 'PUT', body });
+    return response.ok ? null : serverErrorMessage(await readJson(response));
+  } catch {
+    return serverErrorMessage(null);
+  }
+}
 
 // Text fields with the same limits as parseShotBody in the backend.
 const TEXT_INPUTS = [
@@ -22,6 +37,16 @@ export default function ShotForm({ updateId }) {
   const [isSaving, setIsSaving] = useState(false);
   // In edit mode the fields stay disabled until the shot arrives, so nothing typed gets overwritten.
   const [isShotLoaded, setIsShotLoaded] = useState(!updateId);
+  // The file picked for upload with its preview URL, and the reason a file was refused.
+  const [chosenFrame, setChosenFrame] = useState(null);
+  const [fileError, setFileError] = useState(null);
+  const fileInput = useRef(null);
+  const previewUrl = chosenFrame?.url ?? null;
+
+  // The preview is a browser object URL: released when another file replaces it or the form closes.
+  useEffect(() => () => {
+    if (chosenFrame) URL.revokeObjectURL(chosenFrame.url);
+  }, [chosenFrame]);
 
   // Families for the select; the first one is the default only if the field is still empty.
   useEffect(() => {
@@ -79,6 +104,34 @@ export default function ShotForm({ updateId }) {
     setFields((current) => ({ ...current, [name]: value }));
   }
 
+  // The buttons below unmount once clicked: focus goes back to the file input, not to <body>.
+  function clearFrameFile() {
+    setChosenFrame(null);
+    if (fileInput.current) {
+      fileInput.current.value = '';
+      fileInput.current.focus();
+    }
+  }
+
+  // A refused file leaves any valid choice in place: only the error appears.
+  function handleFileChange(e) {
+    const file = e.target.files?.[0] ?? null;
+    if (!file) return;
+    const problem = checkFrameFile(file);
+    setFileError(problem);
+    if (problem) {
+      // The input must keep showing the file that is actually chosen (or none).
+      if (!chosenFrame) e.target.value = '';
+      return;
+    }
+    setChosenFrame({ file, url: URL.createObjectURL(file) });
+  }
+
+  function removeCurrentFrame() {
+    setFields((current) => ({ ...current, frame: '' }));
+    fileInput.current?.focus();
+  }
+
   async function handleSubmit(e) {
     e.preventDefault();
     setError(null);
@@ -96,9 +149,18 @@ export default function ShotForm({ updateId }) {
         setError(serverErrorMessage(data));
         return;
       }
-      toast.success(updateId ? 'Inquadratura aggiornata' : 'Inquadratura aggiunta all’atlante');
+      // The shot is saved: a failed upload must not hide that, so it is reported after the save.
+      const savedId = data?.id ?? updateId;
+      let uploadError = null;
+      if (chosenFrame) {
+        uploadError = savedId
+          ? await uploadShotFrame(savedId, chosenFrame.file)
+          : 'la risposta del server non indica l’inquadratura. Aggiungilo modificandola.';
+      }
+      if (uploadError) toast.error(`Inquadratura salvata, ma il fotogramma non è stato caricato: ${uploadError}`);
+      else toast.success(updateId ? 'Inquadratura aggiornata' : 'Inquadratura aggiunta all’atlante');
       // Saved even if the body is unreadable: go to the shot when the id is known, else to the catalogue.
-      navigate(data?.id ? `/shots/${data.id}` : '/shots');
+      navigate(savedId ? `/shots/${savedId}` : '/shots');
     } catch {
       setError(serverErrorMessage(null));
     } finally {
@@ -141,10 +203,32 @@ export default function ShotForm({ updateId }) {
         </div>
       </div>
 
-      <div>
+      <div className="frame-field">
         <label htmlFor="frame" className="form-label slate-label">Fotogramma</label>
-        <input id="frame" name="frame" maxLength={255} placeholder="/frames/nome-inquadratura.png" className="form-control" value={fields.frame} onChange={updateField} aria-describedby="frame-help" />
-        <div id="frame-help" className="form-text">Facoltativo: senza fotogramma la scheda mostra un riquadro segnaposto.</div>
+        {previewUrl && (
+          <img className="shot-frame frame-photo" src={previewUrl} alt="Anteprima del fotogramma" width={640} height={360} />
+        )}
+        {!previewUrl && fields.frame && <ShotFrame frame={fields.frame} name={fields.name} />}
+        <input
+          ref={fileInput}
+          type="file"
+          id="frame"
+          accept={FRAME_TYPES.join(',')}
+          className={`form-control${fileError ? ' is-invalid' : ''}`}
+          onChange={handleFileChange}
+          aria-describedby={fileError ? 'frame-error frame-help' : 'frame-help'}
+          aria-invalid={fileError ? true : undefined}
+        />
+        {fileError && <div id="frame-error" className="invalid-feedback" role="alert">{fileError}</div>}
+        <div id="frame-help" className="form-text">
+          Facoltativo: PNG, JPEG o WebP fino a 2 MB. Senza fotogramma la scheda mostra un riquadro segnaposto.
+        </div>
+        {previewUrl && (
+          <button type="button" className="btn btn-link btn-sm px-0 frame-action" onClick={clearFrameFile}>Annulla la scelta</button>
+        )}
+        {!previewUrl && fields.frame && (
+          <button type="button" className="btn btn-link btn-sm px-0 frame-action" onClick={removeCurrentFrame}>Rimuovi il fotogramma</button>
+        )}
       </div>
 
       <div>

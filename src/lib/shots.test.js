@@ -3,6 +3,9 @@ import {
   buildShotsQuery,
   withFilter,
   frameUrl,
+  checkFrameFile,
+  isPixelFrame,
+  FRAME_MAX_BYTES,
   shotToFields,
   toShotPayload,
   serverErrorMessage,
@@ -120,5 +123,29 @@ describe('readJson', () => {
 
   test('returns null when the body is not JSON', async () => {
     expect(await readJson({ json: async () => { throw new SyntaxError('Unexpected token <'); } })).toBeNull();
+  });
+});
+
+describe('checkFrameFile', () => {
+  const file = (type, size = 1000) => ({ type, size, name: 'frame' });
+
+  test('accepts PNG, JPEG and WebP up to 2 MB', () => {
+    expect(checkFrameFile(file('image/png'))).toBeNull();
+    expect(checkFrameFile(file('image/jpeg'))).toBeNull();
+    expect(checkFrameFile(file('image/webp', FRAME_MAX_BYTES))).toBeNull();
+  });
+
+  test('rejects other types and files over 2 MB with a message for the user', () => {
+    expect(checkFrameFile(file('image/svg+xml'))).toMatch(/PNG, JPEG o WebP/);
+    expect(checkFrameFile(file('application/pdf'))).toMatch(/PNG, JPEG o WebP/);
+    expect(checkFrameFile(file('image/png', FRAME_MAX_BYTES + 1))).toMatch(/2 MB/);
+  });
+});
+
+describe('isPixelFrame', () => {
+  test('only the pixel-art frames of the atlas are pixelated', () => {
+    expect(isPixelFrame('/frames/primo-piano.png')).toBe(true);
+    expect(isPixelFrame('/uploads/7-0123456789abcdef.jpg')).toBe(false);
+    expect(isPixelFrame(null)).toBe(false);
   });
 });

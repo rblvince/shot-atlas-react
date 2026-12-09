@@ -40,6 +40,20 @@ const FIELD_LABELS = {
 
 const GENERIC_ERROR = 'Qualcosa è andato storto. Riprova più tardi.';
 
+// Same limits as the upload middleware in webapp-express (PUT /shots/:id/frame).
+export const FRAME_MAX_BYTES = 2 * 1024 * 1024;
+export const FRAME_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
+const FRAME_TYPE_ERROR = 'Il fotogramma deve essere un’immagine PNG, JPEG o WebP.';
+const FRAME_SIZE_ERROR = 'Il fotogramma supera i 2 MB.';
+
+// Upload errors of the API, in the user's language.
+const KNOWN_ERRORS = {
+  'Frame must be a PNG, JPEG or WebP image': FRAME_TYPE_ERROR,
+  'Frame too large (max 2 MB)': FRAME_SIZE_ERROR,
+  'Missing frame file': 'Il file del fotogramma non è arrivato al server.',
+  'Invalid upload': 'Il file del fotogramma non è arrivato al server.',
+};
+
 /** Query string for GET /shots: only the filters the API knows, never empty values. */
 export function buildShotsQuery(searchParams) {
   const query = new URLSearchParams();
@@ -102,6 +116,7 @@ export function toShotPayload(fields) {
 export function serverErrorMessage(body) {
   if (!body?.error) return GENERIC_ERROR;
   if (body.status === 409) return 'Esiste già un’inquadratura con questo nome.';
+  if (KNOWN_ERRORS[body.error]) return KNOWN_ERRORS[body.error];
 
   const field = body.error.match(/^Invalid (\w+)$/)?.[1];
   if (field && FIELD_LABELS[field]) return `Il campo «${FIELD_LABELS[field]}» non è valido.`;
@@ -115,4 +130,16 @@ export async function readJson(response) {
   } catch {
     return null;
   }
+}
+
+/** A message when the chosen frame file cannot be uploaded, or null when it is fine. The server checks again. */
+export function checkFrameFile(file) {
+  if (!FRAME_TYPES.includes(file.type)) return FRAME_TYPE_ERROR;
+  if (file.size > FRAME_MAX_BYTES) return FRAME_SIZE_ERROR;
+  return null;
+}
+
+/** The pixel-art frames of the atlas live in /frames: only those are drawn with hard pixels. */
+export function isPixelFrame(frame) {
+  return typeof frame === 'string' && frame.startsWith('/frames/');
 }

@@ -1,6 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { toast } from 'react-toastify';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import ShotForm from './ShotForm.jsx';
 
@@ -112,5 +113,126 @@ describe('ShotForm', () => {
     await waitFor(() => expect(releaseShot).toBeTypeOf('function'));
     releaseShot();
     await waitFor(() => expect(screen.getByRole('button', { name: 'Salva' })).toBeEnabled());
+  });
+});
+
+describe('ShotForm frame upload', () => {
+  const png = () => new File(['png-bytes'], 'still.png', { type: 'image/png' });
+  let frameResponse;
+
+  // POST/PATCH save the shot; PUT /shots/:id/frame answers with `frameResponse`.
+  function mockWrites() {
+    return vi.fn(async (url, options = {}) => {
+      if (!options.method || options.method === 'GET') {
+        if (url === `${API}/families`) return json(200, FAMILIES);
+        if (url === `${API}/shots/21`) return json(200, SHOT);
+      }
+      if (options.method === 'PUT') return frameResponse;
+      return json(options.method === 'POST' ? 201 : 200, { id: options.method === 'POST' ? 40 : 21 });
+    });
+  }
+
+  const putCall = () => fetch.mock.calls.find(([, opts]) => opts?.method === 'PUT');
+
+  beforeEach(() => {
+    frameResponse = json(200, { id: 40, frame: '/uploads/40-0123456789abcdef.png' });
+    vi.stubGlobal('fetch', mockWrites());
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:preview');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  test('shows a preview of the chosen file', async () => {
+    const user = userEvent.setup();
+    renderForm();
+    await user.upload(screen.getByLabelText('Fotogramma'), png());
+
+    expect(screen.getByRole('img', { name: 'Anteprima del fotogramma' })).toHaveAttribute('src', 'blob:preview');
+  });
+
+  test('after creating the shot uploads the file to its frame endpoint', async () => {
+    const user = userEvent.setup();
+    renderForm();
+    await screen.findByRole('option', { name: 'Movimento' });
+    await fillRequired(user);
+    await user.upload(screen.getByLabelText('Fotogramma'), png());
+    await user.click(screen.getByRole('button', { name: 'Salva' }));
+
+    expect(await screen.findByText('Pagina di dettaglio')).toBeInTheDocument();
+    const [url, options] = putCall();
+    expect(url).toBe(`${API}/shots/40/frame`);
+    expect(options.body).toBeInstanceOf(FormData);
+    expect(options.body.get('frame').name).toBe('still.png');
+  });
+
+  test('refuses a file that is not an image before sending anything', async () => {
+    const user = userEvent.setup({ applyAccept: false });
+    renderForm();
+    await user.upload(screen.getByLabelText('Fotogramma'), new File(['%PDF'], 'doc.pdf', { type: 'application/pdf' }));
+
+    expect(screen.getByText('Il fotogramma deve essere un’immagine PNG, JPEG o WebP.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Fotogramma')).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.queryByRole('img', { name: 'Anteprima del fotogramma' })).not.toBeInTheDocument();
+  });
+
+  test('when the upload fails the shot is still saved and the user is told', async () => {
+    frameResponse = json(400, { error: 'Frame must be a PNG, JPEG or WebP image', status: 400 });
+    const toastError = vi.spyOn(toast, 'error');
+    const user = userEvent.setup();
+    renderForm();
+    await screen.findByRole('option', { name: 'Movimento' });
+    await fillRequired(user);
+    await user.upload(screen.getByLabelText('Fotogramma'), png());
+    await user.click(screen.getByRole('button', { name: 'Salva' }));
+
+    expect(await screen.findByText('Pagina di dettaglio')).toBeInTheDocument();
+    expect(toastError).toHaveBeenCalledWith(expect.stringMatching(/salvata.*fotogramma.*PNG, JPEG o WebP/s));
+  });
+
+  test('cancelling the choice drops the preview and releases its URL', async () => {
+    const user = userEvent.setup();
+    renderForm();
+    await user.upload(screen.getByLabelText('Fotogramma'), png());
+    await user.click(screen.getByRole('button', { name: 'Annulla la scelta' }));
+
+    expect(screen.queryByRole('img', { name: 'Anteprima del fotogramma' })).not.toBeInTheDocument();
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:preview');
+    expect(screen.getByLabelText('Fotogramma')).toHaveFocus();
+  });
+
+  test('in edit mode uploads the chosen file to the edited shot', async () => {
+    const user = userEvent.setup();
+    renderForm('21');
+    await screen.findByRole('img', { name: 'Fotogramma: Primo piano' });
+    await user.upload(screen.getByLabelText('Fotogramma'), png());
+    await user.click(screen.getByRole('button', { name: 'Salva' }));
+
+    await waitFor(() => expect(putCall()?.[0]).toBe(`${API}/shots/21/frame`));
+  });
+
+  test('without a file it never calls the frame endpoint', async () => {
+    const user = userEvent.setup();
+    renderForm();
+    await screen.findByRole('option', { name: 'Movimento' });
+    await fillRequired(user);
+    await user.click(screen.getByRole('button', { name: 'Salva' }));
+
+    expect(await screen.findByText('Pagina di dettaglio')).toBeInTheDocument();
+    expect(putCall()).toBeUndefined();
+  });
+
+  test('in edit mode shows the current frame and can remove it', async () => {
+    const user = userEvent.setup();
+    renderForm('21');
+    expect(await screen.findByRole('img', { name: 'Fotogramma: Primo piano' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Rimuovi il fotogramma' }));
+    await user.click(screen.getByRole('button', { name: 'Salva' }));
+
+    await waitFor(() => expect(fetch.mock.calls.some(([, o]) => o?.method === 'PATCH')).toBe(true));
+    const [, options] = fetch.mock.calls.find(([, opts]) => opts?.method === 'PATCH');
+    expect(JSON.parse(options.body).frame).toBeNull();
   });
 });
