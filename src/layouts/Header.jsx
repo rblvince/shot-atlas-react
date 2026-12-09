@@ -2,7 +2,7 @@ import { Link, NavLink } from 'react-router-dom';
 import { useAuth0 } from '@auth0/auth0-react';
 
 const navLinks = [
-  { label: 'Home', path: '/', auth: false },
+  { label: 'Mirino', path: '/', auth: false },
   { label: 'Catalogo', path: '/shots', auth: false },
   { label: 'Nuova inquadratura', path: '/shots/new', auth: true },
 ];

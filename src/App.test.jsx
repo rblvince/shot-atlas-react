@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import App from './App.jsx';
@@ -15,6 +15,10 @@ const SHOT = {
   phoneTip: 'Avvicinati.', equipment: 'GIMBAL', frame: null,
   family: { id: 6, name: 'Inquadratura', color: '#e8b04a' },
 };
+// The stops of the viewfinder's ring: the short entries of /shots?family=…
+const listEntry = ({ id, name, emotion, equipment, frame, family }) => ({ id, name, emotion, equipment, frame, family });
+const RING = [listEntry(SHOT), { ...listEntry(SHOT), id: 22, name: 'Campo lungo', emotion: 'Solitudine' }];
+const TRAVELLING = { ...listEntry(SHOT), id: 30, name: 'Carrellata', emotion: 'Scoperta', family: { id: 8, name: 'Movimento', color: '#6fc3a0' } };
 const page = (n) => ({
   page: n, pages: 2, total: 13,
   results: [{ ...SHOT, id: 20 + n, name: `Scheda pagina ${n}` }],
@@ -30,7 +34,11 @@ function mockApi(overrides = {}) {
     [`${API}/shots`]: json(200, page(1)),
     [`${API}/shots?page=2`]: json(200, page(2)),
     [`${API}/shots?family=8&page=2`]: json(200, page(2)),
+    [`${API}/shots?family=6&page=1`]: json(200, { page: 1, pages: 1, total: 2, results: RING }),
+    [`${API}/shots?family=8&page=1`]: json(200, { page: 1, pages: 1, total: 1, results: [TRAVELLING] }),
     [`${API}/shots/21`]: json(200, SHOT),
+    [`${API}/shots/22`]: json(200, { ...SHOT, ...RING[1] }),
+    [`${API}/shots/30`]: json(200, { ...SHOT, ...TRAVELLING }),
     [`${API}/shots/999`]: json(404, { error: 'Shot not found', status: 404 }),
     ...overrides,
   };
@@ -58,15 +66,109 @@ afterEach(() => {
 });
 
 describe('App', () => {
-  test('home lists the families with their count, each linking to the filtered catalogue', async () => {
+  test('the home is the viewfinder: title card, family dial and the ring of the first family', async () => {
     mockApi();
     renderAt('/');
 
-    const link = await screen.findByRole('link', { name: /Movimento/ });
-    expect(link).toHaveAttribute('href', '/shots?family=8');
-    expect(link).toHaveTextContent('1 inquadratura');
-    expect(screen.getByRole('link', { name: /Inquadratura4 inquadrature/ })).toHaveAttribute('href', '/shots?family=6');
+    expect(await screen.findByRole('heading', { name: 'Ogni inquadratura racconta un’emozione.' })).toBeInTheDocument();
+    expect(screen.getByText('Atlante delle inquadrature · 5 inquadrature')).toBeInTheDocument();
+    const dial = screen.getByRole('navigation', { name: 'Famiglie di inquadrature' });
+    expect(within(dial).getByRole('button', { name: 'Inquadratura' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(dial).getByRole('button', { name: 'Movimento' })).toHaveAttribute('aria-pressed', 'false');
+    const ring = screen.getByRole('navigation', { name: 'Ghiera delle inquadrature' });
+    expect(await within(ring).findByRole('button', { name: 'Campo lungo' })).toBeInTheDocument();
     expect(screen.getByRole('navigation', { name: 'Menu principale' })).toBeInTheDocument();
+  });
+
+  test('from the home a stop of the ring opens its shot as a new page', async () => {
+    mockApi();
+    renderAt('/');
+    const ring = screen.getByRole('navigation', { name: 'Ghiera delle inquadrature' });
+
+    await userEvent.click(await within(ring).findByRole('button', { name: 'Campo lungo' }));
+
+    expect(window.location.pathname).toBe('/shots/22');
+    expect(await screen.findByRole('heading', { name: 'Campo lungo' })).toBeInTheDocument();
+    expect(within(ring).getByRole('button', { name: 'Campo lungo' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('turning the ring changes shot and URL; the number follows', async () => {
+    mockApi();
+    renderAt('/shots/21');
+    expect(await screen.findByText('Inquadratura · 01/02')).toBeInTheDocument();
+    const ring = screen.getByRole('navigation', { name: 'Ghiera delle inquadrature' });
+
+    await userEvent.click(within(ring).getByRole('button', { name: 'Campo lungo' }));
+
+    expect(window.location.pathname).toBe('/shots/22');
+    expect(await screen.findByRole('heading', { name: 'Campo lungo' })).toBeInTheDocument();
+    expect(screen.getByText('Inquadratura · 02/02')).toBeInTheDocument();
+  });
+
+  test('the arrow keys turn the ring, and stop at its ends', async () => {
+    mockApi();
+    renderAt('/shots/21');
+    await screen.findByText('Inquadratura · 01/02');
+
+    await userEvent.keyboard('{ArrowRight}');
+    expect(await screen.findByRole('heading', { name: 'Campo lungo' })).toBeInTheDocument();
+    expect(window.location.pathname).toBe('/shots/22');
+
+    await userEvent.keyboard('{ArrowRight}');
+    expect(window.location.pathname).toBe('/shots/22');
+
+    await userEvent.keyboard('{ArrowLeft}');
+    expect(await screen.findByRole('heading', { name: 'Primo piano' })).toBeInTheDocument();
+  });
+
+  test('a held arrow key does not race through the ring', async () => {
+    mockApi();
+    renderAt('/shots/21');
+    await screen.findByText('Inquadratura · 01/02');
+
+    fireEvent.keyDown(window, { key: 'ArrowRight', repeat: true });
+
+    expect(window.location.pathname).toBe('/shots/21');
+  });
+
+  test('the shot in focus is announced once, with its name and emotion', async () => {
+    mockApi();
+    renderAt('/shots/21');
+
+    expect(await screen.findByText('Primo piano, Inquadratura 01/02. Intimità')).toBeInTheDocument();
+  });
+
+  test('the family dial focuses the first shot of the chosen family', async () => {
+    mockApi();
+    renderAt('/shots/21');
+    const dial = screen.getByRole('navigation', { name: 'Famiglie di inquadrature' });
+
+    await userEvent.click(await within(dial).findByRole('button', { name: 'Movimento' }));
+
+    expect(await screen.findByRole('heading', { name: 'Carrellata' })).toBeInTheDocument();
+    expect(window.location.pathname).toBe('/shots/30');
+    expect(within(dial).getByRole('button', { name: 'Movimento' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('arrow down turns the dial to the next family', async () => {
+    mockApi();
+    renderAt('/shots/21');
+    await screen.findByText('Inquadratura · 01/02');
+
+    await userEvent.keyboard('{ArrowDown}');
+
+    expect(await screen.findByRole('heading', { name: 'Carrellata' })).toBeInTheDocument();
+  });
+
+  test('the format switch crops the viewfinder', async () => {
+    mockApi();
+    renderAt('/');
+    const formats = screen.getByRole('group', { name: 'Formato del quadro' });
+
+    await userEvent.click(within(formats).getByRole('button', { name: '2.39:1' }));
+
+    expect(within(formats).getByRole('button', { name: '2.39:1' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(formats).getByRole('button', { name: '16:9' })).toHaveAttribute('aria-pressed', 'false');
   });
 
   test('catalogue reads filters and page from the URL and keeps them in the pagination links', async () => {
@@ -371,8 +473,8 @@ describe('App', () => {
     mockApi();
     await userEvent.click(retry);
 
-    expect(await screen.findByRole('link', { name: /Movimento/ })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
+    expect(await screen.findByRole('button', { name: 'Movimento' })).toBeInTheDocument();
+    expect(document.activeElement).toHaveClass('mirino-region');
   });
 
   test('the detail page offers "Riprova" next to the way back', async () => {
@@ -385,7 +487,7 @@ describe('App', () => {
     await userEvent.click(retry);
 
     expect(await screen.findByRole('heading', { name: 'Primo piano' })).toBeInTheDocument();
-    expect(document.activeElement).toHaveClass('page-region');
+    expect(document.activeElement).toHaveClass('mirino-region');
   });
 
   test('the 404 page shows the out-of-focus frame', () => {

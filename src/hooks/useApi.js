@@ -6,12 +6,16 @@ import { readJson, serverErrorMessage } from '../lib/shots.js';
 // (the "useFetch" improvement suggested in the course, guide f11).
 // When the path changes, the old data stays on screen until the new data arrives.
 // reload() asks again for the same path (the "Riprova" button).
+// A null path asks nothing: the hook rests empty (a page that needs the data only sometimes).
+const IDLE = { data: null, error: null, status: null, isLoading: false };
+
 export default function useApi(path) {
-  const [state, setState] = useState({ data: null, error: null, status: null, isLoading: true });
+  const [state, setState] = useState({ data: null, error: null, status: null, isLoading: path !== null });
   const [attempt, setAttempt] = useState(0);
   const reload = useCallback(() => setAttempt((current) => current + 1), []);
 
   useEffect(() => {
+    if (path === null) return undefined;
     let ignore = false;
     async function load() {
       setState((current) => ({ ...current, error: null, status: null, isLoading: true }));
@@ -35,5 +39,5 @@ export default function useApi(path) {
     return () => { ignore = true; };
   }, [path, attempt]);
 
-  return { ...state, reload };
+  return { ...(path === null ? IDLE : state), reload };
 }
