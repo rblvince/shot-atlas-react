@@ -1,0 +1,124 @@
+import { describe, expect, test } from 'vitest';
+import {
+  buildShotsQuery,
+  withFilter,
+  frameUrl,
+  shotToFields,
+  toShotPayload,
+  serverErrorMessage,
+  readJson,
+  EMPTY_SHOT,
+} from './shots.js';
+
+describe('buildShotsQuery', () => {
+  test('keeps only family, equipment and page, dropping empty values', () => {
+    const params = new URLSearchParams('family=6&equipment=&page=2&foo=bar');
+    expect(buildShotsQuery(params)).toBe('family=6&page=2');
+  });
+
+  test('returns an empty string when no filter is set', () => {
+    expect(buildShotsQuery(new URLSearchParams())).toBe('');
+  });
+});
+
+describe('withFilter', () => {
+  test('sets the filter and resets the page, without touching the original', () => {
+    const original = new URLSearchParams('family=6&page=3');
+    const next = withFilter(original, 'equipment', 'DRONE');
+    expect(next.toString()).toBe('family=6&equipment=DRONE');
+    expect(original.toString()).toBe('family=6&page=3');
+  });
+
+  test('removes the filter when the value is empty', () => {
+    const next = withFilter(new URLSearchParams('family=6&equipment=NONE'), 'family', '');
+    expect(next.toString()).toBe('equipment=NONE');
+  });
+
+  test('keeps the other filters when changing page', () => {
+    const next = withFilter(new URLSearchParams('family=6&page=1'), 'page', '2');
+    expect(next.toString()).toBe('family=6&page=2');
+  });
+});
+
+describe('frameUrl', () => {
+  test('joins the API address and the frame path', () => {
+    expect(frameUrl('/frames/primo-piano.png', 'http://localhost:3000')).toBe(
+      'http://localhost:3000/frames/primo-piano.png',
+    );
+  });
+
+  test.each([null, undefined, '', '   '])('returns null for an empty frame (%s)', (frame) => {
+    expect(frameUrl(frame, 'http://localhost:3000')).toBeNull();
+  });
+
+  test.each(['//evil.com/x.png', 'https://evil.com/x.png', 'javascript:alert(1)', 'data:image/png;base64,AAAA'])(
+    'returns null for a frame that would leave the API host (%s)',
+    (frame) => {
+      expect(frameUrl(frame, 'http://localhost:3000')).toBeNull();
+    },
+  );
+
+  test('rejects a frame that is not a path of the API ("@host" would turn the API address into credentials)', () => {
+    expect(frameUrl('@evil.com/x.png', 'http://localhost:3000')).toBeNull();
+  });
+});
+
+describe('shotToFields', () => {
+  test('picks only the form fields and takes familyId from the family object', () => {
+    const shot = {
+      id: 21, name: 'Primo piano', description: 'd', emotion: 'e', phoneTip: 't',
+      equipment: 'NONE', frame: null, family: { id: 6, name: 'Inquadratura' }, createdAt: 'x',
+    };
+    expect(shotToFields(shot)).toEqual({
+      name: 'Primo piano', description: 'd', emotion: 'e', phoneTip: 't',
+      equipment: 'NONE', frame: '', familyId: 6,
+    });
+  });
+});
+
+describe('toShotPayload', () => {
+  test('trims text, turns familyId into a number and an empty frame into null', () => {
+    const fields = { ...EMPTY_SHOT, name: '  Dolly  ', description: 'd', emotion: 'e', phoneTip: 't', familyId: '8', frame: '  ' };
+    expect(toShotPayload(fields)).toEqual({
+      name: 'Dolly', description: 'd', emotion: 'e', phoneTip: 't',
+      equipment: 'NONE', frame: null, familyId: 8,
+    });
+  });
+
+  test('keeps a non-empty frame path', () => {
+    const payload = toShotPayload({ ...EMPTY_SHOT, familyId: 6, frame: '/frames/dettaglio.png' });
+    expect(payload.frame).toBe('/frames/dettaglio.png');
+  });
+});
+
+describe('serverErrorMessage', () => {
+  test('explains a duplicate name (409)', () => {
+    expect(serverErrorMessage({ status: 409, error: 'Shot name already exists' })).toBe(
+      'Esiste già un’inquadratura con questo nome.',
+    );
+  });
+
+  test('translates a field validation error (400)', () => {
+    expect(serverErrorMessage({ status: 400, error: 'Invalid phoneTip' })).toBe(
+      'Il campo «Consiglio per il telefono» non è valido.',
+    );
+  });
+
+  test('falls back to the server message for other errors', () => {
+    expect(serverErrorMessage({ status: 400, error: 'Invalid JSON body' })).toBe('Invalid JSON body');
+  });
+
+  test('has a generic message when the body is missing', () => {
+    expect(serverErrorMessage(null)).toBe('Qualcosa è andato storto. Riprova più tardi.');
+  });
+});
+
+describe('readJson', () => {
+  test('returns the parsed body', async () => {
+    expect(await readJson({ json: async () => ({ id: 1 }) })).toEqual({ id: 1 });
+  });
+
+  test('returns null when the body is not JSON', async () => {
+    expect(await readJson({ json: async () => { throw new SyntaxError('Unexpected token <'); } })).toBeNull();
+  });
+});

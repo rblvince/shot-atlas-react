@@ -1,0 +1,54 @@
+import { Link, Navigate, useParams } from 'react-router-dom';
+import useApi from '../hooks/useApi.js';
+import useDocumentTitle from '../hooks/useDocumentTitle.js';
+import { equipmentLabel, serverErrorMessage } from '../lib/shots.js';
+import ShotFrame from '../components/features/ShotFrame.jsx';
+import DeleteShot from '../components/features/DeleteShot.jsx';
+import Loader from '../components/ui/Loader.jsx';
+import Alert from '../components/ui/Alert.jsx';
+
+// Detail of one shot. A 404 (or a 400 for an id like "abc") from the API leads to the frontend 404.
+export default function ShotDetailPage() {
+  const { id } = useParams();
+  const { data: answer, error: requestError, status, isLoading } = useApi(`/shots/${encodeURIComponent(id)}`);
+  // Never trust the shape of an external answer: a shot without its family is an error, not a crash.
+  const isShotShaped = answer === null || typeof answer.family?.id === 'number';
+  const shot = isShotShaped ? answer : null;
+  const error = requestError ?? (isShotShaped ? null : serverErrorMessage(null));
+  useDocumentTitle(shot?.name);
+
+  if (status === 404 || status === 400) return <Navigate to="/404" replace />;
+
+  return (
+    <>
+      {isLoading && shot === null && <Loader />}
+      {error && (
+        <>
+          <Alert type="danger">{error}</Alert>
+          <Link to="/shots" className="btn btn-outline-light">Torna al catalogo</Link>
+        </>
+      )}
+      {shot !== null && (
+        <article className="shot-detail" style={{ '--family': shot.family.color }}>
+          <ShotFrame frame={shot.frame} name={shot.name} />
+          <div className="shot-detail-body">
+            <Link to={`/shots?family=${shot.family.id}`} className="slate-label family-tag">{shot.family.name}</Link>
+            <h1 className="shot-detail-title">{shot.name}</h1>
+            <p className="shot-detail-emotion">{shot.emotion}</p>
+            <p>{shot.description}</p>
+
+            <aside className="phone-tip">
+              <p className="slate-label">Con il telefono · {equipmentLabel(shot.equipment)}</p>
+              <p className="mb-0">{shot.phoneTip}</p>
+            </aside>
+
+            <div className="d-flex gap-2 mt-4">
+              <Link to={`/shots/${shot.id}/edit`} className="btn btn-outline-light">Modifica</Link>
+              <DeleteShot id={shot.id} name={shot.name} />
+            </div>
+          </div>
+        </article>
+      )}
+    </>
+  );
+}

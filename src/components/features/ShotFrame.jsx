@@ -1,0 +1,30 @@
+import { useState } from 'react';
+import { API_URL } from '../../lib/api.js';
+import { frameUrl } from '../../lib/shots.js';
+
+// The pixel-art still of a shot (640×360), or a placeholder when `frame` is empty or the file is missing.
+// In a card the title already names the shot, so the image is decorative (alt="").
+export default function ShotFrame({ frame, name, isDecorative = false }) {
+  const src = frameUrl(frame, API_URL);
+  const [failedSrc, setFailedSrc] = useState(null);
+
+  if (src === null || src === failedSrc) {
+    return (
+      <div className="shot-frame frame-placeholder" role="img" aria-label="Fotogramma non ancora disponibile">
+        <span>Nessun fotogramma</span>
+      </div>
+    );
+  }
+
+  return (
+    <img
+      className="shot-frame frame-pixel"
+      src={src}
+      alt={isDecorative ? '' : `Fotogramma: ${name}`}
+      width={640}
+      height={360}
+      loading="lazy"
+      onError={() => setFailedSrc(src)}
+    />
+  );
+}
