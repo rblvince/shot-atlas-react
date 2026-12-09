@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import App from './App.jsx';
-import { TEST_TOKEN, auth0Session, setAuth0 } from './test/auth0.js';
+import { TEST_TOKEN, auth0Error, auth0Session, setAuth0 } from './test/auth0.js';
 
 // Integration tests: the whole app (router, layout, pages, useApi) against a fake API.
 const API = 'http://localhost:3000';
@@ -290,7 +290,7 @@ describe('App', () => {
   });
 
   test('delete without a usable session sends nothing and asks to log in again', async () => {
-    setAuth0({ getAccessTokenSilently: vi.fn(async () => { throw new Error('login_required'); }) });
+    setAuth0({ getAccessTokenSilently: vi.fn(async () => { throw auth0Error('login_required'); }) });
     const fetchMock = mockApi();
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     renderAt('/shots/21');
@@ -339,5 +339,59 @@ describe('App', () => {
     expect(screen.getByRole('heading', { name: 'Questa scena non è nel copione.' })).toBeInTheDocument();
     const menu = screen.getByRole('navigation', { name: 'Menu principale' });
     expect(within(menu).getByRole('link', { name: 'Catalogo' })).not.toHaveClass('is-active');
+  });
+
+  test('the catalogue shows placeholder cards while the shots are on their way', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})));
+    renderAt('/shots');
+
+    expect(screen.getByRole('status')).toHaveTextContent('Caricamento delle inquadrature');
+    expect(screen.getAllByTestId('shot-skeleton').length).toBeGreaterThan(0);
+  });
+
+  test('when the server does not answer, "Riprova" asks again and shows the catalogue', async () => {
+    mockApi({ [`${API}/shots`]: new TypeError('Failed to fetch') });
+    renderAt('/shots');
+    const retry = await screen.findByRole('button', { name: 'Riprova' });
+
+    mockApi();
+    await userEvent.click(retry);
+
+    expect(await screen.findByText('Scheda pagina 1')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    // The button is gone: focus goes to the page heading, not back to the top of the document.
+    expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
+  });
+
+  test('the home offers "Riprova" when the families do not load', async () => {
+    mockApi({ [`${API}/families`]: new TypeError('Failed to fetch') });
+    renderAt('/');
+    const retry = await screen.findByRole('button', { name: 'Riprova' });
+
+    mockApi();
+    await userEvent.click(retry);
+
+    expect(await screen.findByRole('link', { name: /Movimento/ })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
+  });
+
+  test('the detail page offers "Riprova" next to the way back', async () => {
+    mockApi({ [`${API}/shots/21`]: new TypeError('Failed to fetch') });
+    renderAt('/shots/21');
+    const retry = await screen.findByRole('button', { name: 'Riprova' });
+    expect(screen.getByRole('link', { name: 'Torna al catalogo' })).toBeInTheDocument();
+
+    mockApi();
+    await userEvent.click(retry);
+
+    expect(await screen.findByRole('heading', { name: 'Primo piano' })).toBeInTheDocument();
+    expect(document.activeElement).toHaveClass('page-region');
+  });
+
+  test('the 404 page shows the out-of-focus frame', () => {
+    mockApi();
+    renderAt('/qualcosa');
+
+    expect(screen.getByRole('img', { name: /fuori fuoco/i })).toBeInTheDocument();
   });
 });

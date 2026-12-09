@@ -1,6 +1,8 @@
 import { useSearchParams } from 'react-router-dom';
 import { EQUIPMENT, withFilter } from '../../lib/shots.js';
 
+const PHONE_ONLY = 'NONE';
+
 // Family and equipment filters. The URL is the only source of truth:
 // a filtered catalogue can be bookmarked, shared and reached with the back button.
 export default function ShotFilters({ families }) {
@@ -9,6 +11,12 @@ export default function ShotFilters({ families }) {
   function handleChange(e) {
     const { name, value } = e.target;
     setSearchParams(withFilter(searchParams, name, value));
+  }
+
+  // The atlas's main question, one click away: "what can I shoot with just my phone?"
+  const isPhoneOnly = searchParams.get('equipment') === PHONE_ONLY;
+  function togglePhoneOnly() {
+    setSearchParams(withFilter(searchParams, 'equipment', isPhoneOnly ? '' : PHONE_ONLY));
   }
 
   return (
@@ -31,6 +39,9 @@ export default function ShotFilters({ families }) {
           ))}
         </select>
       </div>
+      <button type="button" className="btn btn-outline-light phone-only" aria-pressed={isPhoneOnly} onClick={togglePhoneOnly}>
+        Solo telefono
+      </button>
     </form>
   );
 }

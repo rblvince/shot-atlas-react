@@ -159,13 +159,12 @@ function ShotFormFields({ updateId }) {
     setIsSaving(true);
     const url = updateId ? `${API_URL}/shots/${encodeURIComponent(updateId)}` : `${API_URL}/shots`;
     const method = updateId ? 'PATCH' : 'POST';
-    const authHeader = await getAuthHeader();
-    if (!authHeader) {
-      setError(SESSION_ERROR);
-      setIsSaving(false);
-      return;
-    }
     try {
+      const authHeader = await getAuthHeader();
+      if (!authHeader) {
+        setError(SESSION_ERROR);
+        return;
+      }
       const response = await fetch(url, {
         method,
         headers: { 'Content-Type': 'application/json', ...authHeader },

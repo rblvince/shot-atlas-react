@@ -24,3 +24,8 @@ export function setAuth0(changes) {
 export function resetAuth0() {
   session = ownerSession();
 }
+
+// The errors @auth0/auth0-react throws carry an OAuth code in `error` (e.g. 'login_required').
+export function auth0Error(code) {
+  return Object.assign(new Error(`Auth0: ${code}`), { error: code });
+}

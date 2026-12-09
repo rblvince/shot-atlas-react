@@ -19,13 +19,13 @@ export default function DeleteShot({ id, name }) {
     e.preventDefault();
     if (isDeleting || !window.confirm(`Eliminare «${name}» dall’atlante?`)) return;
     setIsDeleting(true);
-    const authHeader = await getAuthHeader();
-    if (!authHeader) {
-      toast.error(SESSION_ERROR);
-      setIsDeleting(false);
-      return;
-    }
     try {
+      const authHeader = await getAuthHeader();
+      if (!authHeader) {
+        toast.error(SESSION_ERROR);
+        setIsDeleting(false);
+        return;
+      }
       const response = await fetch(`${API_URL}/shots/${encodeURIComponent(id)}`, { method: 'DELETE', headers: authHeader });
       if (!response.ok && response.status !== ALREADY_GONE) {
         toast.error(response.status === UNAUTHORIZED ? SESSION_ERROR : 'Eliminazione non riuscita');

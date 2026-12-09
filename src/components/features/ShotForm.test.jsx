@@ -4,7 +4,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import ShotForm from './ShotForm.jsx';
-import { TEST_TOKEN, setAuth0 } from '../../test/auth0.js';
+import { TEST_TOKEN, auth0Error, setAuth0 } from '../../test/auth0.js';
 
 const API = 'http://localhost:3000';
 const FAMILIES = [
@@ -88,7 +88,7 @@ describe('ShotForm', () => {
   });
 
   test('when the session cannot give a token, nothing is sent and the user is asked to log in', async () => {
-    setAuth0({ getAccessTokenSilently: vi.fn(async () => { throw new Error('login_required'); }) });
+    setAuth0({ getAccessTokenSilently: vi.fn(async () => { throw auth0Error('login_required'); }) });
     const user = userEvent.setup();
     renderForm();
     await screen.findByRole('option', { name: 'Movimento' });
@@ -97,6 +97,20 @@ describe('ShotForm', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent(/accedi di nuovo/i);
     expect(fetch.mock.calls.some(([, o]) => o?.method === 'POST')).toBe(false);
+  });
+
+  test('when Auth0 cannot be reached, the form says so instead of blaming the session', async () => {
+    setAuth0({ getAccessTokenSilently: vi.fn(async () => { throw new TypeError('Failed to fetch'); }) });
+    const user = userEvent.setup();
+    renderForm();
+    await screen.findByRole('option', { name: 'Movimento' });
+    await fillRequired(user);
+    await user.click(screen.getByRole('button', { name: 'Salva' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Qualcosa è andato storto');
+    expect(alert).not.toHaveTextContent(/accedi di nuovo/i);
+    expect(screen.getByRole('button', { name: 'Salva' })).toBeEnabled();
   });
 
   test('a 401 from the server asks to log in again', async () => {

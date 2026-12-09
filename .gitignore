@@ -29,3 +29,6 @@ dist-ssr
 
 # Test coverage report
 coverage/
+
+# pxl build output (the 404 frame is copied to src/assets)
+art/out

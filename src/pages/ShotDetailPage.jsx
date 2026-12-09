@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { Link, Navigate, useParams } from 'react-router-dom';
 import { useAuth0 } from '@auth0/auth0-react';
 import useApi from '../hooks/useApi.js';
@@ -5,28 +6,36 @@ import useDocumentTitle from '../hooks/useDocumentTitle.js';
 import { equipmentLabel, serverErrorMessage } from '../lib/shots.js';
 import ShotFrame from '../components/features/ShotFrame.jsx';
 import DeleteShot from '../components/features/DeleteShot.jsx';
-import Loader from '../components/ui/Loader.jsx';
-import Alert from '../components/ui/Alert.jsx';
+import RetryAlert from '../components/ui/RetryAlert.jsx';
+import { ShotDetailSkeleton } from '../components/ui/Skeletons.jsx';
+import LoadingStatus from '../components/ui/LoadingStatus.jsx';
 
 // Detail of one shot. A 404 (or a 400 for an id like "abc") from the API leads to the frontend 404.
 export default function ShotDetailPage() {
   const { id } = useParams();
   const { isAuthenticated } = useAuth0();
-  const { data: answer, error: requestError, status, isLoading } = useApi(`/shots/${encodeURIComponent(id)}`);
+  const { data: answer, error: requestError, status, isLoading, reload } = useApi(`/shots/${encodeURIComponent(id)}`);
   // Never trust the shape of an external answer: a shot without its family is an error, not a crash.
   const isShotShaped = answer === null || typeof answer.family?.id === 'number';
   const shot = isShotShaped ? answer : null;
   const error = requestError ?? (isShotShaped ? null : serverErrorMessage(null));
   useDocumentTitle(shot?.name);
+  // No heading survives a failed load here: the whole region takes the focus after "Riprova".
+  const regionRef = useRef(null);
+  function retry() {
+    reload();
+    regionRef.current?.focus();
+  }
 
   if (status === 404 || status === 400) return <Navigate to="/404" replace />;
 
   return (
-    <>
-      {isLoading && shot === null && <Loader />}
+    <div ref={regionRef} tabIndex={-1} className="page-region">
+      <LoadingStatus isLoading={isLoading}>Caricamento dell’inquadratura…</LoadingStatus>
+      {isLoading && shot === null && <ShotDetailSkeleton />}
       {error && (
         <>
-          <Alert type="danger">{error}</Alert>
+          <RetryAlert onRetry={retry}>{error}</RetryAlert>
           <Link to="/shots" className="btn btn-outline-light">Torna al catalogo</Link>
         </>
       )}
@@ -54,6 +63,6 @@ export default function ShotDetailPage() {
           </div>
         </article>
       )}
-    </>
+    </div>
   );
 }

@@ -1,19 +1,25 @@
+import { useRef } from 'react';
 import { Link } from 'react-router-dom';
 import useApi from '../hooks/useApi.js';
 import Loader from '../components/ui/Loader.jsx';
-import Alert from '../components/ui/Alert.jsx';
+import RetryAlert from '../components/ui/RetryAlert.jsx';
 import useDocumentTitle from '../hooks/useDocumentTitle.js';
 
 // Home: the five families; each one opens the catalogue already filtered.
 export default function HomePage() {
   useDocumentTitle();
-  const { data: families, error, isLoading } = useApi('/families');
+  const { data: families, error, isLoading, reload } = useApi('/families');
+  const headingRef = useRef(null);
+  function retry() {
+    reload();
+    headingRef.current?.focus();
+  }
 
   return (
     <>
       <section className="hero">
         <p className="slate-label">Atlante delle inquadrature</p>
-        <h1 className="hero-title">Ogni inquadratura racconta un’emozione.</h1>
+        <h1 ref={headingRef} tabIndex={-1} className="hero-title">Ogni inquadratura racconta un’emozione.</h1>
         <p className="hero-lead">
           Un catalogo di inquadrature del cinema, ognuna con il suo fotogramma e il modo di girarla con il telefono.
           Scegli una famiglia per cominciare.
@@ -21,7 +27,7 @@ export default function HomePage() {
       </section>
 
       {isLoading && <Loader />}
-      {error && <Alert type="danger">{error}</Alert>}
+      {error && <RetryAlert onRetry={retry}>{error}</RetryAlert>}
       {families !== null && (
         <ol className="family-list">
           {families.map((family, index) => (

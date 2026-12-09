@@ -1,12 +1,15 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { API_URL } from '../lib/api.js';
 import { readJson, serverErrorMessage } from '../lib/shots.js';
 
 // GET a path of the API: data, loader, error and HTTP status in one place
 // (the "useFetch" improvement suggested in the course, guide f11).
 // When the path changes, the old data stays on screen until the new data arrives.
+// reload() asks again for the same path (the "Riprova" button).
 export default function useApi(path) {
   const [state, setState] = useState({ data: null, error: null, status: null, isLoading: true });
+  const [attempt, setAttempt] = useState(0);
+  const reload = useCallback(() => setAttempt((current) => current + 1), []);
 
   useEffect(() => {
     let ignore = false;
@@ -30,7 +33,7 @@ export default function useApi(path) {
     }
     load();
     return () => { ignore = true; };
-  }, [path]);
+  }, [path, attempt]);
 
-  return state;
+  return { ...state, reload };
 }
