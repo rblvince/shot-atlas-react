@@ -37,3 +37,19 @@ describe('ShotFrame rendering style', () => {
     expect(screen.getByRole('img')).toHaveClass('frame-photo');
   });
 });
+
+describe('ShotFrame sizes', () => {
+  test('an atlas photo offers its 640 px copy to small slots', () => {
+    render(<ShotFrame frame="/frames/primo-piano.jpg" name="Primo piano" />);
+    const img = screen.getByRole('img');
+    expect(img).toHaveAttribute('srcset', expect.stringContaining('/frames/640/primo-piano.jpg 640w'));
+    expect(img).toHaveAttribute('sizes');
+  });
+
+  test('pixel-art and uploads have one size only, so no srcset', () => {
+    const { rerender } = render(<ShotFrame frame="/frames/primo-piano.png" name="Primo piano" />);
+    expect(screen.getByRole('img')).not.toHaveAttribute('srcset');
+    rerender(<ShotFrame frame="/uploads/7-0123456789abcdef.jpg" name="Primo piano" />);
+    expect(screen.getByRole('img')).not.toHaveAttribute('srcset');
+  });
+});

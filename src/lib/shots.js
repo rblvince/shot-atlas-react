@@ -71,6 +71,16 @@ export function buildShotsQuery(searchParams) {
   return query.toString();
 }
 
+// The API answers 400 to a q shorter than 2 or longer than 50 letters.
+const SEARCH_MIN = 2;
+const SEARCH_MAX = 50;
+
+/** GET path of a text search across every family, or null when the text is too short to ask. */
+export function searchPath(text) {
+  const query = text.trim().slice(0, SEARCH_MAX);
+  return query.length < SEARCH_MIN ? null : `/shots?q=${encodeURIComponent(query)}`;
+}
+
 /** A copy of the URL params with one filter changed; a new filter starts again from page 1. */
 export function withFilter(searchParams, key, value) {
   const next = new URLSearchParams(searchParams);
@@ -147,6 +157,18 @@ export function checkFrameFile(file) {
   if (!FRAME_TYPES.includes(file.type)) return FRAME_TYPE_ERROR;
   if (file.size > FRAME_MAX_BYTES) return FRAME_SIZE_ERROR;
   return null;
+}
+
+// The atlas photos (not the pixel-art, not the uploads) have a 640 px copy in /frames/640/.
+const ATLAS_PHOTO = /^\/frames\/([a-z0-9-]+\.jpg)$/;
+
+/** srcset of an atlas photo, its 640 px copy first; null for every other frame (they have one size only). */
+export function frameSrcSet(frame, apiUrl) {
+  const match = typeof frame === 'string' ? ATLAS_PHOTO.exec(frame.trim()) : null;
+  if (!match) return null;
+  const small = frameUrl(`/frames/640/${match[1]}`, apiUrl);
+  const full = frameUrl(match[0], apiUrl);
+  return `${small} 640w, ${full} 1280w`;
 }
 
 /** The pixel-art frames of the atlas are the PNGs in /frames: only those are drawn with hard pixels. */

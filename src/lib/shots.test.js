@@ -3,6 +3,8 @@ import {
   buildShotsQuery,
   withFilter,
   frameUrl,
+  searchPath,
+  frameSrcSet,
   checkFrameFile,
   isPixelFrame,
   FRAME_MAX_BYTES,
@@ -173,5 +175,43 @@ describe('isPixelFrame', () => {
     expect(isPixelFrame('/frames/primo-piano.jpg')).toBe(false);
     expect(isPixelFrame('/uploads/7-0123456789abcdef.jpg')).toBe(false);
     expect(isPixelFrame(null)).toBe(false);
+  });
+});
+
+describe('searchPath', () => {
+  test('asks the API for every family with the trimmed text', () => {
+    expect(searchPath('  carrello ')).toBe('/shots?q=carrello');
+  });
+
+  test('encodes the text', () => {
+    expect(searchPath('campo & controcampo')).toBe('/shots?q=campo%20%26%20controcampo');
+  });
+
+  test('asks nothing under two letters, like the API', () => {
+    expect(searchPath('')).toBeNull();
+    expect(searchPath(' a ')).toBeNull();
+  });
+
+  test('cuts the text at the 50 letters the API accepts', () => {
+    expect(searchPath('x'.repeat(80))).toBe(`/shots?q=${'x'.repeat(50)}`);
+  });
+});
+
+describe('frameSrcSet', () => {
+  const API = 'http://localhost:3000';
+
+  test('offers the 640 px copy of an atlas photo next to the full one', () => {
+    expect(frameSrcSet('/frames/primo-piano.jpg', API)).toBe(
+      'http://localhost:3000/frames/640/primo-piano.jpg 640w, http://localhost:3000/frames/primo-piano.jpg 1280w',
+    );
+  });
+
+  test('has nothing for pixel-art, uploads, empty or foreign frames', () => {
+    expect(frameSrcSet('/frames/dettaglio.png', API)).toBeNull();
+    expect(frameSrcSet('/uploads/7-0123456789abcdef.jpg', API)).toBeNull();
+    expect(frameSrcSet('/frames/640/primo-piano.jpg', API)).toBeNull();
+    expect(frameSrcSet('/frames/../uploads/x.jpg', API)).toBeNull();
+    expect(frameSrcSet('https://evil.example/frames/x.jpg', API)).toBeNull();
+    expect(frameSrcSet(null, API)).toBeNull();
   });
 });

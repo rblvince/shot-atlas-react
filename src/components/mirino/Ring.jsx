@@ -1,87 +1,167 @@
-import { useEffect, useRef } from 'react';
-import { nearestIndex } from '../../lib/mirino.js';
+import { useEffect, useRef, useState } from 'react';
+import { createWheel } from '../../lib/wheel.js';
 
-// After the last scroll event, how long the ring waits before it reads which stop is under the mark.
-const SETTLE_MS = 140;
-// A mouse drag shorter than this (px) is still a click on a stop.
+// A pointer that moves less than this (px) is still a click on a stop.
 const DRAG_MIN = 6;
-// One notch of the wheel: the scroll amount that turns the ring by one stop, and the pause between notches.
+// One notch of the vertical mouse wheel: the amount that turns the ring by one stop, and the pause between notches.
 const NOTCH = 40;
 const NOTCH_PAUSE_MS = 180;
+// Scrolls further apart than this start counting again, so a slow drip never adds up to a turn.
+const NOTCH_FORGET_MS = 400;
+// Wheels that count in lines (Firefox, some mice) or pages, turned into pixels like the others.
+const PIXELS_PER = { 0: 1, 1: 16, 2: 800 };
+const inPixels = (delta, mode) => delta * (PIXELS_PER[mode] ?? 1);
+// A sideways trackpad swipe is a drag: it lets go when the events stop for this long.
+const SWIPE_END_MS = 90;
 
 const prefersReducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
-// The zoom ring of the viewfinder: the shots of one family on a scale.
-// Turn it by dragging, scrolling (it settles on the stop under the mark), the mouse wheel or a click.
+// The zoom ring of the viewfinder: the shots of one family on a scale that turns like a real ring.
+// Drag it (it carries on a little when flung, and resists past the ends), swipe sideways on a
+// trackpad, step the mouse wheel, click a stop or use the arrow keys (owned by the page).
+// The shot changes once, when the hand lets go; a spring then brings the stop under the mark.
+// Only the stop in focus is in the Tab order: the others are reached with the arrows.
+// Times come from performance.now(), the clock of the animation frames, not from the events.
 export default function Ring({ shots, activeIndex, onSelect, onTurn }) {
+  const navRef = useRef(null);
   const stripRef = useRef(null);
-  const settleRef = useRef(0);
-  const dragRef = useRef(null);
+  const at = Math.max(0, activeIndex);
+  const [wheel] = useState(() => createWheel({ count: shots.length, at }));
+  const frameRef = useRef(0);
+  const pitchRef = useRef(0);
+  const pointerRef = useRef(null);
   const hasDraggedRef = useRef(false);
-  const wheelRef = useRef({ amount: 0, at: 0 });
-  // Only a hand on the ring may turn it: the browser's own scrolling (snap on load, the slide
-  // to the active stop) must never choose a shot by itself.
-  const isTouchedRef = useRef(false);
-  const touch = () => { isTouchedRef.current = true; };
-  // settle() runs from a timer: it must see the ring as it is now, not as it was at the last scroll.
-  const latestRef = useRef({ activeIndex, onSelect });
-  useEffect(() => { latestRef.current = { activeIndex, onSelect }; });
-
-  // The active stop slides under the mark, whatever turned the ring.
+  // Read by the native wheel listener and the animation frames: the props of the latest render.
+  const latestRef = useRef({ at, onSelect, onTurn });
   useEffect(() => {
-    isTouchedRef.current = false;
-    const stop = stripRef.current?.children[activeIndex];
-    stop?.scrollIntoView?.({ inline: 'center', block: 'nearest', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
-  }, [activeIndex, shots]);
-  useEffect(() => () => clearTimeout(settleRef.current), []);
+    latestRef.current = { at, onSelect, onTurn };
+  });
 
-  function settle() {
+  function paint() {
     const strip = stripRef.current;
-    if (!strip || dragRef.current || !isTouchedRef.current) return;
-    isTouchedRef.current = false;
-    const centres = [...strip.children].map((stop) => stop.offsetLeft + stop.offsetWidth / 2);
-    const index = nearestIndex(centres, strip.scrollLeft + strip.clientWidth / 2);
-    const latest = latestRef.current;
-    if (index !== -1 && index !== latest.activeIndex) latest.onSelect(index);
+    if (strip) strip.style.transform = `translate3d(${-(wheel.pos + 0.5) * pitchRef.current}px, 0, 0)`;
   }
-  function handleScroll() {
-    clearTimeout(settleRef.current);
-    settleRef.current = setTimeout(settle, SETTLE_MS);
+  function measure() {
+    pitchRef.current = stripRef.current?.firstElementChild?.offsetWidth ?? 0;
+    paint();
+  }
+  function animate() {
+    if (frameRef.current) return;
+    let last = performance.now();
+    const frame = (now) => {
+      wheel.step((now - last) / 1000);
+      last = now;
+      paint();
+      frameRef.current = wheel.isIdle || wheel.isHeld ? 0 : requestAnimationFrame(frame);
+    };
+    frameRef.current = requestAnimationFrame(frame);
+  }
+  function springTo(index) {
+    if (prefersReducedMotion()) {
+      wheel.jump(index);
+      paint();
+      return;
+    }
+    wheel.goTo(index);
+    animate();
+  }
+  // The hand let go of the ring: the stop it rests on is the new shot, at once.
+  function letGo(t) {
+    const target = wheel.release(t);
+    springTo(target);
+    if (target !== latestRef.current.at) latestRef.current.onSelect(target);
   }
 
-  function handleWheel(e) {
-    touch();
-    if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return; // a sideways trackpad scroll moves the strip itself
-    const wheel = wheelRef.current;
-    wheel.amount += e.deltaY;
-    if (Math.abs(wheel.amount) < NOTCH || e.timeStamp - wheel.at < NOTCH_PAUSE_MS) return;
-    onTurn(Math.sign(wheel.amount));
-    wheelRef.current = { amount: 0, at: e.timeStamp };
-  }
+  // A new family: the ring takes its new stops at once, with no spin across them.
+  useEffect(() => {
+    wheel.resize(shots.length);
+    wheel.jump(latestRef.current.at);
+    measure();
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- only a new list of stops re-lays the ring
+  }, [shots, wheel]);
+  // Whatever turned the ring (a key, the contact sheet, a click), the stop in focus springs under the mark.
+  useEffect(() => {
+    if (!wheel.isHeld && wheel.target !== at) springTo(at);
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- springTo reads only refs and the wheel
+  }, [at, wheel]);
+
+  useEffect(() => {
+    const nav = navRef.current;
+    const swipe = { timer: 0, amount: 0 };
+    const notch = { amount: 0, at: -Infinity, last: -Infinity };
+    function handleWheel(e) {
+      // A pinch on the trackpad arrives as a wheel with ctrlKey: it zooms the page, it does not turn.
+      if (e.ctrlKey) return;
+      const deltaX = inPixels(e.deltaX, e.deltaMode);
+      const deltaY = inPixels(e.deltaY, e.deltaMode);
+      const isSideways = Math.abs(deltaX) > Math.abs(deltaY);
+      if (!isSideways) {
+        const now = performance.now();
+        if (now - notch.last > NOTCH_FORGET_MS) notch.amount = 0;
+        notch.last = now;
+        notch.amount += deltaY;
+        if (Math.abs(notch.amount) < NOTCH || now - notch.at < NOTCH_PAUSE_MS) return;
+        latestRef.current.onTurn(Math.sign(notch.amount));
+        notch.amount = 0;
+        notch.at = now;
+        return;
+      }
+      // A sideways swipe must not become the browser's Back gesture.
+      e.preventDefault();
+      if (!pitchRef.current) return;
+      if (!swipe.timer) {
+        wheel.grab(performance.now());
+        swipe.amount = 0;
+      }
+      swipe.amount += deltaX;
+      wheel.drag(swipe.amount / pitchRef.current, performance.now());
+      paint();
+      clearTimeout(swipe.timer);
+      swipe.timer = setTimeout(() => {
+        swipe.timer = 0;
+        letGo(performance.now());
+      }, SWIPE_END_MS);
+    }
+    nav.addEventListener('wheel', handleWheel, { passive: false });
+    window.addEventListener('resize', measure);
+    return () => {
+      nav.removeEventListener('wheel', handleWheel);
+      window.removeEventListener('resize', measure);
+      clearTimeout(swipe.timer);
+      cancelAnimationFrame(frameRef.current);
+      frameRef.current = 0;
+    };
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- the handlers read the latest props through refs
+  }, [wheel]);
 
   function startDrag(e) {
-    touch();
-    if (e.pointerType !== 'mouse' || e.button !== 0) return;
-    dragRef.current = { x: e.clientX, left: stripRef.current.scrollLeft };
+    if (e.button !== 0) return;
+    pointerRef.current = { x: e.clientX, id: e.pointerId };
     hasDraggedRef.current = false;
   }
   function drag(e) {
-    const start = dragRef.current;
-    if (!start) return;
+    const start = pointerRef.current;
+    if (!start || !pitchRef.current) return;
     const dx = e.clientX - start.x;
-    if (!hasDraggedRef.current && Math.abs(dx) < DRAG_MIN) return;
     if (!hasDraggedRef.current) {
+      if (Math.abs(dx) < DRAG_MIN) return;
       hasDraggedRef.current = true;
+      // The hand catches the ring where it is, even while it is still turning.
+      wheel.grab(performance.now());
+      start.x = e.clientX;
       stripRef.current.classList.add('is-dragging');
-      stripRef.current.setPointerCapture?.(e.pointerId);
+      stripRef.current.setPointerCapture?.(start.id);
+      return;
     }
-    stripRef.current.scrollLeft = start.left - dx;
+    wheel.drag(-dx / pitchRef.current, performance.now());
+    paint();
   }
   function endDrag() {
-    if (!dragRef.current) return;
-    dragRef.current = null;
+    if (!pointerRef.current) return;
+    pointerRef.current = null;
+    if (!hasDraggedRef.current) return;
     stripRef.current.classList.remove('is-dragging');
-    handleScroll();
+    letGo(performance.now());
   }
   function choose(index) {
     if (hasDraggedRef.current) {
@@ -92,24 +172,30 @@ export default function Ring({ shots, activeIndex, onSelect, onTurn }) {
   }
 
   return (
-    <nav className="mirino-ring" aria-label="Ghiera delle inquadrature" data-no-swipe>
+    <nav ref={navRef} className="mirino-ring" aria-label="Ghiera delle inquadrature" data-no-swipe>
       <p className="mirino-ring-hint" aria-hidden="true">◂ gira la ghiera ▸</p>
-      <div
-        ref={stripRef}
-        className="mirino-ring-scale"
-        onScroll={handleScroll}
-        onWheel={handleWheel}
-        onTouchStart={touch}
-        onPointerDown={startDrag}
-        onPointerMove={drag}
-        onPointerUp={endDrag}
-        onPointerCancel={endDrag}
-      >
-        {shots.map((shot, index) => (
-          <button key={shot.id} type="button" className="mirino-stop" aria-pressed={index === activeIndex} onClick={() => choose(index)}>
-            {shot.name}
-          </button>
-        ))}
+      <div className="mirino-ring-window">
+        <div
+          ref={stripRef}
+          className="mirino-ring-scale"
+          onPointerDown={startDrag}
+          onPointerMove={drag}
+          onPointerUp={endDrag}
+          onPointerCancel={endDrag}
+        >
+          {shots.map((shot, index) => (
+            <button
+              key={shot.id}
+              type="button"
+              className="mirino-stop"
+              aria-pressed={index === activeIndex}
+              tabIndex={index === at ? 0 : -1}
+              onClick={() => choose(index)}
+            >
+              {shot.name}
+            </button>
+          ))}
+        </div>
       </div>
     </nav>
   );

@@ -181,6 +181,52 @@ describe('App', () => {
     expect(window.location.pathname).toBe('/shots/21');
   });
 
+  test('the contact sheet searches every family and picks across them', async () => {
+    mockApi({ [`${API}/shots?q=carr`]: json(200, { page: 1, pages: 1, total: 1, results: [{ ...SHOT, ...TRAVELLING }] }) });
+    renderAt('/shots/21');
+    await screen.findByText('Inquadratura · 01/02');
+
+    await userEvent.keyboard('g');
+    const sheet = await screen.findByRole('dialog', { name: 'Provini · Inquadratura' });
+    await userEvent.type(within(sheet).getByRole('searchbox', { name: /Cerca/ }), 'carr');
+    const found = await within(sheet).findByRole('button', { name: /Carrellata/ });
+    expect(within(sheet).queryByRole('button', { name: /Primo piano/ })).not.toBeInTheDocument();
+    expect(found).toHaveTextContent('Movimento');
+    await userEvent.click(found);
+
+    await waitFor(() => expect(window.location.pathname).toBe('/shots/30'));
+    expect(await screen.findByText('Movimento · 01/01')).toBeInTheDocument();
+  });
+
+  test('while the new words wait for their answer, the old results are not shown under them', async () => {
+    mockApi({ [`${API}/shots?q=carr`]: json(200, { page: 1, pages: 1, total: 1, results: [{ ...SHOT, ...TRAVELLING }] }) });
+    renderAt('/shots/21');
+    await screen.findByText('Inquadratura · 01/02');
+
+    await userEvent.keyboard('g');
+    const sheet = await screen.findByRole('dialog', { name: 'Provini · Inquadratura' });
+    const field = within(sheet).getByRole('searchbox', { name: /Cerca/ });
+    await userEvent.type(field, 'carr');
+    await within(sheet).findByRole('button', { name: /Carrellata/ });
+    await userEvent.type(field, 'x');
+
+    expect(within(sheet).queryByRole('button', { name: /Carrellata/ })).not.toBeInTheDocument();
+    expect(within(sheet).getByRole('status')).toHaveTextContent('Cerco…');
+  });
+
+  test('a search with no match says so, and typing G in it does not close the sheet', async () => {
+    mockApi({ [`${API}/shots?q=zzg`]: json(200, { page: 1, pages: 0, total: 0, results: [] }) });
+    renderAt('/shots/21');
+    await screen.findByText('Inquadratura · 01/02');
+
+    await userEvent.keyboard('g');
+    const sheet = await screen.findByRole('dialog', { name: 'Provini · Inquadratura' });
+    await userEvent.type(within(sheet).getByRole('searchbox', { name: /Cerca/ }), 'zzg');
+
+    expect(await within(sheet).findByText(/Nessuna inquadratura/)).toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+  });
+
   test('a held arrow key does not race through the ring', async () => {
     mockApi();
     renderAt('/shots/21');
