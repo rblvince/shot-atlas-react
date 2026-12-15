@@ -15,7 +15,7 @@
 
 ## On screen
 
-The frontend of *Atlante delle inquadrature* (the UI is in Italian). The backend lives in [webapp-express](../webapp-express).
+The frontend of *Atlante delle inquadrature* (the UI is in Italian). The backend lives in [shot-atlas-express](https://github.com/rblvince/shot-atlas-express).
 
 ![Viewfinder: a shot full screen, with the OSD, the family dial and the focus ring](docs/screens/mirino-1440.jpg)
 *The viewfinder: home and detail are one full-screen camera. Drag or fling the focus ring to pass from shot to shot: it springs back onto the nearest one, and the URL follows the shot in focus.*
@@ -54,7 +54,7 @@ Keys are ignored while typing in a field and behind an open panel. On layouts wh
 | Frontend | React 19, Vite, React Router 7, Bootstrap 5, react-toastify |
 | Look | «Mirino» design: Big Shoulders Display + DM Mono, viewfinder corners and OSD |
 | Auth | Auth0 (`@auth0/auth0-react`): only the owner can create, edit or delete |
-| Backend | Express 5 REST API, see [webapp-express](../webapp-express) |
+| Backend | Express 5 REST API, see [shot-atlas-express](https://github.com/rblvince/shot-atlas-express) |
 | Tests | Vitest + Testing Library, Playwright, oxlint |
 
 ## Behind the scenes
@@ -76,7 +76,7 @@ cp .env.example .env   # then fill in the four values
 pnpm dev               # http://localhost:5173
 ```
 
-Needs Node and pnpm, and the [backend](../webapp-express) running. `.env.example` lists `VITE_API_URL` (the API origin) and the three values of an Auth0 Single Page Application: `VITE_AUTH0_DOMAIN`, `VITE_AUTH0_CLIENT_ID`, `VITE_AUTH0_AUDIENCE`. They are checked at startup, and a missing one stops the app with its name. `VITE_SITE_URL`, the site's public address for link previews, is optional in development.
+Needs Node and pnpm, and the [backend](https://github.com/rblvince/shot-atlas-express) running. `.env.example` lists `VITE_API_URL` (the API origin) and the three values of an Auth0 Single Page Application: `VITE_AUTH0_DOMAIN`, `VITE_AUTH0_CLIENT_ID`, `VITE_AUTH0_AUDIENCE`. They are checked at startup, and a missing one stops the app with its name. `VITE_SITE_URL`, the site's public address for link previews, is optional in development.
 
 ## Dailies
 
